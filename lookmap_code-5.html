@@ -1,0 +1,1198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>lookmap — location curation app demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://picsum.photos" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600&family=Inter:wght@400;500&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root{
+    --paper:#E9E7DF; --card:#FBFAF6; --ink:#16140F; --soft:#6C6B62; --faint:#9A998F;
+    --line:#DBD9CF; --line2:#C9C7BC; --accent:#2438E8; --accent-soft:#E4E6FC;
+    --disp:"Bricolage Grotesque",sans-serif; --body:"Inter",sans-serif; --mono:"Space Mono",monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:var(--paper);font-family:var(--body);color:var(--ink);
+    display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px;
+    background-image:radial-gradient(var(--line2) 0.6px,transparent 0.6px);background-size:22px 22px}
+  .stage{display:flex;flex-direction:column;align-items:center;gap:14px}
+  .tagline{font-family:var(--mono);font-size:11px;letter-spacing:.04em;color:var(--soft);text-align:center;max-width:392px;line-height:1.6}
+  .tagline b{color:var(--ink);font-weight:700}
+  .phone{width:392px;max-width:96vw;height:min(844px,92vh);background:var(--card);color:var(--ink);
+    border-radius:42px;border:1px solid var(--line2);box-shadow:0 30px 70px -30px rgba(20,18,12,.45);
+    overflow:hidden;display:flex;flex-direction:column;position:relative}
+  .statusbar{height:34px;display:flex;align-items:center;justify-content:space-between;padding:6px 26px 0;font-family:var(--mono);font-size:11px;color:var(--soft);flex:none}
+  .statusbar .icons{display:flex;gap:7px;align-items:center}
+  .topbar{height:54px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;border-bottom:1px solid var(--line);flex:none}
+  .wordmark{font-family:var(--disp);font-weight:600;font-size:21px;letter-spacing:-.02em}
+  .wordmark .d{color:var(--accent)}
+  .topctl{display:flex;align-items:center;gap:8px}
+  .scopepill{display:flex;align-items:center;gap:6px;background:var(--paper);border:1px solid var(--line2);border-radius:22px;padding:8px 12px;cursor:pointer;font-family:var(--mono);font-size:11px;color:var(--ink);max-width:170px}
+  .scopepill #scopeLabel{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .scopepill.active{border-color:var(--accent);color:var(--accent)}
+
+  .screen{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+  .screen::-webkit-scrollbar{width:0}
+  .nav{height:62px;display:flex;border-top:1px solid var(--line);background:var(--card);flex:none}
+  .nav button{flex:1;background:none;border:none;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--faint);font-family:var(--mono);font-size:10px}
+  .nav button.on{color:var(--accent)}
+  .nav button svg{width:23px;height:23px}
+  .nav .logbtn{color:var(--accent)}
+  .nav .logbtn .logcirc{width:36px;height:36px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;margin-top:-3px;box-shadow:0 4px 12px -2px rgba(36,56,232,.45)}
+  .nav .logbtn .logcirc svg{width:20px;height:20px;stroke:#fff}
+  .nav .logbtn:active .logcirc{transform:scale(.94)}
+
+  .curate-panel{position:absolute;top:88px;left:0;right:0;background:var(--card);border-bottom:1px solid var(--ink);box-shadow:0 16px 30px rgba(0,0,0,0.1);z-index:100;display:none;padding:16px;animation:slideDown 0.2s ease-out;max-height:520px;overflow-y:auto}
+  @keyframes slideDown{from{transform:translateY(-10px);opacity:0}to{transform:translateY(0);opacity:1}}
+  .curate-panel.open{display:block}
+  .curate-title{font-family:var(--disp);font-weight:600;font-size:15px;margin-bottom:10px}
+  .curate-section{margin-bottom:12px}
+  .curate-section label{display:block;font-family:var(--mono);font-size:10px;color:var(--faint);margin-bottom:6px;letter-spacing:0.04em}
+  .level-toggle{display:flex;gap:6px}
+  .level-toggle button{flex:1;font-family:var(--mono);font-size:11px;padding:8px 4px;border-radius:9px;border:1px solid var(--line2);background:transparent;color:var(--soft);cursor:pointer}
+  .level-toggle button.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+  .tag-pool{display:flex;flex-wrap:wrap;gap:6px}
+  .tag-toggle{font-family:var(--mono);font-size:11px;padding:5px 10px;border-radius:14px;background:transparent;border:1px solid var(--line2);color:var(--soft);cursor:pointer}
+  .tag-toggle.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+  .scopenote{font-family:var(--mono);font-size:10.5px;color:var(--faint);line-height:1.5}
+
+  .tagdash{display:flex;gap:7px;overflow-x:auto;padding:12px 16px 4px;align-items:center}
+  .tagdash::-webkit-scrollbar{height:0}
+  .tdbtn{flex:none;width:32px;height:32px;border-radius:50%;border:1px solid var(--line2);background:transparent;color:var(--ink);display:flex;align-items:center;justify-content:center;cursor:pointer}
+  .tdbtn.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+  .tdtag{flex:none;font-family:var(--mono);font-size:11px;padding:7px 12px;border-radius:20px;background:transparent;border:1px solid var(--line2);color:var(--soft);white-space:nowrap;cursor:pointer;display:flex;align-items:center;gap:7px}
+  .tdtag.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .tdtag .x{font-family:var(--body);font-size:14px;line-height:.8;opacity:.85;margin:-1px -2px 0 0}
+  .addpool{display:flex;flex-wrap:wrap;gap:6px;padding:4px 16px 4px}
+  .addpool .ap{font-family:var(--mono);font-size:11px;padding:6px 10px;border-radius:14px;border:1px solid var(--line2);color:var(--soft);background:transparent;cursor:pointer}
+  .addpool .ap:hover{border-color:var(--ink);color:var(--ink)}
+  .edithint{font-family:var(--mono);font-size:10px;color:var(--faint);padding:2px 16px 4px}
+
+  .eyebrow{font-family:var(--mono);font-size:10px;letter-spacing:.08em;color:var(--faint);padding:10px 16px 2px}
+  .discover-head{padding:16px 16px 2px}
+  .disc-title{font-family:var(--disp);font-weight:600;font-size:25px;letter-spacing:-.02em;line-height:1;margin-bottom:3px}
+  .disc-sub{font-family:var(--mono);font-size:10px;letter-spacing:.04em;color:var(--faint);margin-bottom:12px}
+  .discoversearch{width:100%;display:flex;align-items:center;gap:11px;background:var(--card);border:1.5px solid var(--line2);border-radius:26px;padding:14px 16px;cursor:pointer;color:var(--faint);font-family:var(--body);font-size:14px;text-align:left}
+  .discoversearch svg{width:19px;height:19px;color:var(--soft);flex:none;stroke-width:1.9}
+  .discoversearch:hover{border-color:var(--ink);color:var(--soft)}
+  .railhead{display:flex;align-items:baseline;justify-content:space-between;padding:14px 16px 0}
+  .railhead .rt{font-family:var(--disp);font-weight:600;font-size:15px}
+  .railhead .rk{font-family:var(--mono);font-size:9px;letter-spacing:.06em;color:var(--accent);font-weight:700}
+  .rail{display:flex;gap:11px;overflow-x:auto;padding:9px 0 4px 16px;scroll-snap-type:x mandatory;scroll-padding-left:16px}
+  .rail::-webkit-scrollbar{height:0}
+  .rail::after{content:"";flex:0 0 16px}
+  .railcard{flex:none;width:142px;scroll-snap-align:start;cursor:pointer}
+  .railcard .ri{width:142px;height:172px;border-radius:13px;overflow:hidden;position:relative;background:var(--line)}
+  .railcard .ri img{width:100%;height:100%;object-fit:cover}
+  .railcard .rn{font-family:var(--disp);font-weight:500;font-size:12.5px;margin-top:6px;line-height:1.15}
+  .railcard .rh{font-family:var(--mono);font-size:9.5px;color:var(--faint);margin-top:2px}
+  .railcard .rank{position:absolute;top:7px;left:7px;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--accent);color:#fff;font-family:var(--mono);font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;z-index:2}
+  .sortbar{display:flex;align-items:center;gap:7px;padding:8px 16px 4px}
+  .sortbar .sl{font-family:var(--mono);font-size:9px;letter-spacing:.06em;color:var(--faint);margin-right:2px}
+  .sortchip{font-family:var(--mono);font-size:11px;padding:6px 12px;border-radius:16px;border:1px solid var(--line2);color:var(--soft);background:transparent;cursor:pointer}
+  .sortchip.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+
+  .grid{column-count:2;column-gap:10px;padding:8px 16px 18px}
+  .pcard{break-inside:avoid;margin-bottom:10px;border-radius:14px;overflow:hidden;background:var(--card);border:1px solid var(--line);cursor:pointer;transition:transform .12s;display:block}
+  .pcard:hover{transform:translateY(-2px)}
+  .imgwrap{position:relative;width:100%;display:block;background:var(--line)}
+  .imgwrap img{width:100%;height:100%;object-fit:cover;display:block}
+  .vbadge{position:absolute;left:8px;top:8px;font-family:var(--mono);font-size:10px;z-index:2;background:rgba(251,250,246,.92);color:var(--ink);padding:3px 8px;border-radius:11px}
+  .credit{position:absolute;left:8px;bottom:8px;right:8px;z-index:2;font-family:var(--mono);font-size:9.5px;background:var(--ink);color:var(--paper);padding:4px 8px;border-radius:8px;display:flex;gap:6px;align-items:baseline;line-height:1.2}
+  .credit .k{color:#9AA6FF;font-weight:700;letter-spacing:.03em;flex:none}
+  .credit .w{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pfoot{padding:8px 10px 10px}
+  .pfoot .nm{font-family:var(--disp);font-weight:500;font-size:13px;line-height:1.2}
+  .pfoot .hd{font-family:var(--mono);font-size:10px;color:var(--faint);margin-top:3px}
+
+  .collection{break-inside:avoid;margin-bottom:10px;border-radius:14px;overflow:hidden;border:1px solid var(--ink);background:var(--card);cursor:pointer}
+  .collection .cmos{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:62px}
+  .collection .cmos .cell{overflow:hidden;background:var(--line)}
+  .collection .cmos img{width:100%;height:100%;object-fit:cover}
+  .collection .cf{padding:9px 11px 11px}
+  .collection .ck{font-family:var(--mono);font-size:9px;letter-spacing:.06em;color:var(--accent);font-weight:700;display:flex;align-items:center;gap:5px}
+  .collection .cn{font-family:var(--disp);font-weight:600;font-size:14px;margin-top:4px;line-height:1.1}
+  .collection .cs{font-family:var(--mono);font-size:10px;color:var(--faint);margin-top:3px}
+
+  .resbar{display:flex;align-items:center;justify-content:space-between;padding:8px 16px 2px}
+  .resbar .cnt{font-family:var(--mono);font-size:11px;color:var(--soft)}
+  .searchbox{display:flex;align-items:center;gap:9px;background:var(--card);border:1px solid var(--line2);border-radius:24px;padding:11px 15px;margin:14px 16px 2px}
+  .searchbox input{border:none;background:none;outline:none;width:100%;font-family:var(--body);font-size:14px;color:var(--ink)}
+
+  .maphead{padding:14px 16px 2px}
+  .maphead .t{font-family:var(--disp);font-weight:600;font-size:16px}
+  .maphead .s{font-family:var(--mono);font-size:11px;color:var(--faint);margin-top:2px}
+  .mapfacets{display:flex;gap:7px;overflow-x:auto;padding:10px 16px 2px}
+  .mapfacets::-webkit-scrollbar{height:0}
+  .boardchips{display:flex;gap:7px;overflow-x:auto;padding:4px 16px 0}
+  .boardchips::-webkit-scrollbar{height:0}
+  .chip{flex:none;font-family:var(--mono);font-size:11px;padding:7px 12px;border-radius:20px;background:transparent;border:1px solid var(--line2);color:var(--soft);white-space:nowrap;cursor:pointer;display:flex;align-items:center;gap:6px}
+  .chip:hover{border-color:var(--ink);color:var(--ink)}
+  .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .chip svg{width:12px;height:12px;stroke-width:1.8}
+  .mapsearch{margin:8px 16px 0;display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line2);border-radius:22px;padding:9px 13px}
+  .mapsearch input{border:none;background:none;outline:none;width:100%;font-family:var(--body);font-size:13px;color:var(--ink)}
+  #lmap{height:300px;margin:8px 16px;border-radius:16px;overflow:hidden;border:1px solid var(--line2);background:#EDEBE4}
+  .mapaction-bar{padding:0 16px 10px}
+  .lpin{width:18px;height:18px;border-radius:50%;background:var(--accent);border:2.5px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.35)}
+  .mapcard{padding:4px 16px 18px}
+  .mapcard .hint{font-family:var(--mono);font-size:11px;color:var(--faint);text-align:center;padding:14px}
+  .rowcard{display:flex;gap:11px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:9px}
+  .rowcard .thumb{width:58px;height:58px;border-radius:10px;flex:none;position:relative;overflow:hidden;background:var(--line);cursor:pointer}
+  .rowcard .thumb img{width:100%;height:100%;object-fit:cover}
+  .rowcard .nm{font-family:var(--disp);font-weight:500;font-size:14px}
+  .rowcard .hd{font-family:var(--mono);font-size:10px;color:var(--faint);margin:2px 0 4px}
+  .rowcard .vb{font-family:var(--mono);font-size:10px;color:var(--accent)}
+  .favbtn{background:none;border:none;cursor:pointer;color:var(--faint);padding:4px;flex:none}
+  .favbtn svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.7}
+  .favbtn.on{color:var(--accent)}
+  .favbtn.on svg{fill:var(--accent);stroke:var(--accent)}
+
+  .phead{display:flex;align-items:center;gap:13px;padding:20px 18px 8px}
+  .avatar{width:56px;height:56px;border-radius:50%;background:var(--ink);color:var(--paper);display:flex;align-items:center;justify-content:center;font-family:var(--disp);font-weight:600;font-size:20px;flex:none}
+  .phead .nm{font-family:var(--disp);font-weight:600;font-size:17px}
+  .phead .hn{font-family:var(--mono);font-size:11px;color:var(--soft);margin-top:1px}
+  .badge{display:inline-block;margin-top:6px;font-family:var(--mono);font-size:9.5px;background:var(--accent-soft);color:var(--accent);padding:3px 9px;border-radius:11px}
+  .ptabs{display:flex;gap:18px;padding:12px 18px 0;border-bottom:1px solid var(--line)}
+  .ptab{font-family:var(--disp);font-weight:500;font-size:14px;color:var(--faint);background:none;border:none;cursor:pointer;padding:0 0 10px;position:relative}
+  .ptab.on{color:var(--ink)}
+  .ptab.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--ink)}
+  .boards{display:grid;grid-template-columns:1fr 1fr;gap:11px;padding:14px 18px 20px}
+  .board {border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card);cursor:pointer}
+  .board .mosaic{display:grid;grid-template-columns:1fr 1fr;height:96px}
+  .board .mosaic .cell{position:relative;overflow:hidden;background:var(--line)}
+  .board .mosaic .cell img{width:100%;height:100%;object-fit:cover}
+  .board .bf{padding:8px 10px 10px}
+  .board .bn{font-family:var(--disp);font-weight:500;font-size:13px}
+  .board .bc{font-family:var(--mono);font-size:10px;color:var(--faint);margin-top:2px}
+
+  .back{display:flex;align-items:center;gap:6px;background:none;border:none;cursor:pointer;font-family:var(--mono);font-size:12px;color:var(--soft);padding:12px 14px 4px}
+  .hero{position:relative;margin:4px 16px 0;border-radius:18px;overflow:hidden;height:240px;cursor:pointer;background:var(--line)}
+  .hero img{width:100%;height:100%;object-fit:cover}
+  .hero .vbadge{font-size:11px}
+  .hero .feat{position:absolute;left:10px;bottom:10px;z-index:2;display:flex;align-items:center;gap:7px}
+  .hero .feat .fb{font-family:var(--mono);font-size:9.5px;background:var(--accent);color:#fff;padding:3px 8px;border-radius:10px;display:flex;align-items:center;gap:4px}
+  .hero .feat .by{font-family:var(--mono);font-size:10px;background:rgba(22,20,15,.72);color:#fff;padding:3px 8px;border-radius:10px}
+  .dtitle{padding:14px 18px 2px}
+  .dtitle .nm{font-family:var(--disp);font-weight:600;font-size:20px;line-height:1.1}
+  .dtitle .hd{font-family:var(--mono);font-size:11px;color:var(--soft);margin-top:5px;display:flex;align-items:center;gap:5px}
+  .creditcard{margin:12px 18px 0;border:1px solid var(--ink);border-radius:13px;padding:11px 13px;display:flex;gap:11px;align-items:center}
+  .creditcard .kk{font-family:var(--mono);font-size:9px;color:var(--accent);font-weight:700}
+  .creditcard .ww{font-family:var(--disp);font-weight:600;font-size:15px}
+  .tags{display:flex;flex-wrap:wrap;gap:7px;padding:12px 18px 2px}
+  .tag{font-family:var(--mono);font-size:11px;padding:6px 11px;border-radius:14px;border:1px solid var(--line2);color:var(--soft)}
+
+  .sechead{display:flex;align-items:center;justify-content:space-between;padding:16px 18px 2px}
+  .sechead .t{font-family:var(--disp);font-weight:600;font-size:15px}
+  .photogrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;padding:8px 16px 2px}
+  .pthumb{position:relative;aspect-ratio:1;border-radius:9px;overflow:hidden;cursor:pointer;background:var(--line)}
+  .pthumb img{width:100%;height:100%;object-fit:cover}
+  .likepill{position:absolute;left:5px;bottom:5px;display:flex;align-items:center;gap:3px;font-family:var(--mono);font-size:10px;background:rgba(22,20,15,.72);color:#fff;padding:2px 6px;border-radius:10px;z-index:2}
+  .likepill svg{width:10px;height:10px;fill:#fff;stroke:none}
+  .endpad{height:18px}
+
+  .pv-img{margin:6px 16px 0;border-radius:16px;overflow:hidden;aspect-ratio:4/5;position:relative;background:var(--line)}
+  .pv-img img{width:100%;height:100%;object-fit:cover}
+  .pv-by{display:flex;align-items:center;gap:10px;padding:12px 18px 2px}
+  .pv-by .av{width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--paper);display:flex;align-items:center;justify-content:center;font-family:var(--disp);font-weight:600;font-size:12px}
+  .pv-by .h{font-family:var(--disp);font-weight:500;font-size:14px}
+  .pv-by .t{font-family:var(--mono);font-size:10px;color:var(--faint)}
+  .linkout{margin-left:auto;font-family:var(--mono);font-size:11px;display:flex;align-items:center;gap:6px;border:1px solid var(--line2);border-radius:16px;padding:6px 11px;color:var(--ink)}
+  .pv-actions{display:flex;align-items:center;gap:18px;padding:10px 18px 2px}
+  .likebtn{display:flex;align-items:center;gap:7px;background:none;border:none;cursor:pointer;font-family:var(--mono);font-size:13px;color:var(--ink)}
+  .likebtn svg{width:21px;height:21px;stroke:var(--ink);fill:none;stroke-width:1.7}
+  .likebtn.liked{color:var(--accent)}
+  .likebtn.liked svg{fill:var(--accent);stroke:var(--accent)}
+  .iconbtn{display:flex;align-items:center;gap:7px;background:none;border:none;cursor:pointer;color:var(--soft)}
+  .iconbtn svg{stroke:var(--soft);fill:none;stroke-width:1.7}
+  .iconbtn:hover{color:var(--ink)}
+  .iconbtn:hover svg{stroke:var(--ink)}
+  .loc-results{margin-top:6px;display:flex;flex-direction:column}
+  .loc-item{text-align:left;background:var(--card);border:1px solid var(--line);border-bottom:none;padding:10px 12px;font-size:12px;color:var(--ink);cursor:pointer;font-family:var(--body);line-height:1.35}
+  .loc-item:first-child{border-radius:10px 10px 0 0}
+  .loc-item:last-child{border-bottom:1px solid var(--line);border-radius:0 0 10px 10px}
+  .loc-item:hover{background:var(--paper)}
+  .loc-note{font-family:var(--mono);font-size:11px;color:var(--faint);padding:8px 2px}
+  .spot-actions{display:flex;gap:8px;padding:14px 18px 2px}
+  .sa-btn{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line2);border-radius:12px;padding:11px 8px;background:transparent;color:var(--ink);font-family:var(--disp);font-weight:500;font-size:12.5px;cursor:pointer}
+  .sa-btn:hover{border-color:var(--ink)}
+  .sa-btn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.7;flex:none}
+  .sa-btn.fav-btn.on{color:var(--accent);border-color:var(--accent)}
+  .sa-btn.fav-btn.on svg{fill:var(--accent);stroke:var(--accent)}
+  .sheet{position:absolute;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--ink);border-radius:18px 18px 0 0;box-shadow:0 -12px 34px rgba(0,0,0,.16);z-index:120;padding:16px 16px 22px;transform:translateY(112%);transition:transform .22s ease;max-height:74%;overflow-y:auto}
+  .sheet.open{transform:translateY(0)}
+  .brow{display:flex;align-items:center;gap:11px;padding:11px 2px;cursor:pointer;border-bottom:1px solid var(--line)}
+  .brow .bcover{width:44px;height:44px;border-radius:9px;overflow:hidden;flex:none;background:var(--line);display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+  .brow .bcover div{overflow:hidden}
+  .brow .bcover img{width:100%;height:100%;object-fit:cover}
+  .brow .bn{font-family:var(--disp);font-weight:500;font-size:14px}
+  .brow .bc{font-family:var(--mono);font-size:10px;color:var(--faint);margin-top:1px}
+  .brow .chk{margin-left:auto;width:24px;height:24px;border-radius:50%;border:1.5px solid var(--line2);display:flex;align-items:center;justify-content:center;flex:none}
+  .brow .chk.on{background:var(--accent);border-color:var(--accent)}
+  .brow .chk svg{width:14px;height:14px;stroke:#fff;fill:none;stroke-width:2.6}
+  .pstats{display:flex;gap:8px;padding:6px 18px 2px}
+  .pstat{flex:1;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 6px}
+  .pstat .n{font-family:var(--disp);font-weight:600;font-size:18px}
+  .pstat .l{font-family:var(--mono);font-size:9px;color:var(--faint);margin-top:2px;letter-spacing:.05em}
+  .pmaplabel{font-family:var(--mono);font-size:10px;letter-spacing:.06em;color:var(--faint);padding:14px 18px 0}
+  #profile-map{height:200px;margin:8px 16px 2px;border-radius:16px;overflow:hidden;border:1px solid var(--line2);background:#EDEBE4}
+  .pempty{font-family:var(--mono);font-size:12px;color:var(--faint);text-align:center;padding:36px 30px;line-height:1.6}
+  .ftag-sel{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+  .ftag-sel:empty{display:none}
+  .ftag-chip{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:11px;padding:6px 10px;border-radius:14px;background:var(--accent);color:#fff;border:none;cursor:pointer}
+  .ftag-chip .x{font-family:var(--body);font-size:14px;line-height:.7}
+  .phead{position:relative;align-items:flex-start}
+  .phead .pinfo{flex:1;min-width:0}
+  .phead .avatar{overflow:hidden}
+  .phead .avatar img{width:100%;height:100%;object-fit:cover}
+  .pbio{font-family:var(--body);font-size:12px;color:var(--soft);margin-top:5px;line-height:1.45}
+  .phead-actions{display:flex;gap:8px}
+  .icon-circle{background:none;border:1px solid var(--line2);border-radius:50%;width:34px;height:34px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--soft);flex:none}
+  .icon-circle svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.7}
+  .icon-circle:hover{color:var(--ink);border-color:var(--ink)}
+  .setsec{font-family:var(--mono);font-size:10px;letter-spacing:.06em;color:var(--faint);padding:14px 2px 2px}
+  .setrow{display:flex;align-items:center;gap:11px;padding:13px 2px;border-bottom:1px solid var(--line)}
+  .setrow .sl{flex:1;min-width:0}
+  .setrow .sl .t{font-family:var(--disp);font-weight:500;font-size:14px}
+  .setrow .sl .d{font-family:var(--mono);font-size:10px;color:var(--faint);margin-top:1px}
+  .setrow.tap{cursor:pointer}
+  .setrow.tap .chev{color:var(--faint)}
+  .switch{width:44px;height:26px;border-radius:13px;background:var(--line2);position:relative;cursor:pointer;flex:none;transition:background .15s}
+  .switch.on{background:var(--accent)}
+  .switch .knob{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}
+  .switch.on .knob{left:21px}
+  .pf-field{margin-bottom:12px}
+  .pf-field label{display:block;font-family:var(--mono);font-size:10px;font-weight:700;color:var(--soft);margin-bottom:5px}
+  .pf-field input,.pf-field textarea{width:100%;border:1px solid var(--line2);border-radius:10px;padding:11px;background:var(--card);font-family:var(--body);font-size:13px;outline:none;color:var(--ink)}
+  .pf-field textarea{resize:none;min-height:60px}
+  .pfp-edit{display:flex;align-items:center;gap:14px;margin-bottom:16px}
+  .pfp-edit .pfp{width:64px;height:64px;border-radius:50%;background:var(--ink);color:var(--paper);display:flex;align-items:center;justify-content:center;font-family:var(--disp);font-weight:600;font-size:22px;overflow:hidden;cursor:pointer;flex:none}
+  .pfp-edit .pfp img{width:100%;height:100%;object-fit:cover}
+  .phone.dark{--paper:#15130E;--card:#211D17;--ink:#F1EFE8;--soft:#ABA99E;--faint:#75736A;--line:#332F28;--line2:#423D34;--accent:#7B86FF;--accent-soft:#222748}
+  .phone.dark{box-shadow:0 30px 70px -30px rgba(0,0,0,.7)}
+  .dtrow{display:flex;align-items:center;gap:8px}
+  .dtrow .nm{flex:1;min-width:0}
+  .fav-inline{background:none;border:none;cursor:pointer;color:var(--faint);padding:2px;flex:none}
+  .fav-inline svg{width:25px;height:25px;stroke:currentColor;fill:none;stroke-width:1.7}
+  .fav-inline.on{color:var(--accent)}
+  .fav-inline.on svg{fill:var(--accent);stroke:var(--accent)}
+  .edit-inline{background:none;border:1px solid var(--line2);border-radius:50%;width:30px;height:30px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--soft);flex:none}
+  .edit-inline svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.7}
+  .herosave{position:absolute;top:10px;right:10px;z-index:3;width:34px;height:34px;border-radius:11px;background:rgba(22,20,15,.55);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(2px)}
+  .herosave svg{width:17px;height:17px;stroke:#fff;fill:none;stroke-width:1.8}
+  .herosave:hover{background:var(--accent)}
+  .herosave:active{transform:scale(.92)}
+  .topspots{display:flex;gap:8px;padding:6px 16px 2px}
+  .topslot{flex:1;aspect-ratio:3/4;border-radius:13px;overflow:hidden;position:relative;cursor:pointer}
+  .topslot.filled img{width:100%;height:100%;object-fit:cover}
+  .topslot .tslabel{position:absolute;left:0;right:0;bottom:0;padding:14px 8px 7px;font-family:var(--disp);font-weight:500;font-size:11px;color:#fff;background:linear-gradient(transparent,rgba(22,20,15,.85));line-height:1.15}
+  .topslot .tsx{position:absolute;top:5px;right:6px;width:20px;height:20px;border-radius:50%;background:rgba(22,20,15,.6);color:#fff;font-size:14px;display:flex;align-items:center;justify-content:center;line-height:1}
+  .topslot.empty{border:1.5px dashed var(--line2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;color:var(--faint);background:var(--card)}
+  .topslot.empty svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8}
+  .topslot.empty .tsadd{font-family:var(--mono);font-size:10px}
+  .trow{display:flex;align-items:center;gap:11px;padding:9px 2px;cursor:pointer;border-bottom:1px solid var(--line)}
+  .trow img{width:46px;height:46px;border-radius:9px;object-fit:cover;flex:none;background:var(--line)}
+  .trow .tn{font-family:var(--disp);font-weight:500;font-size:14px}
+  .trow .tc{font-family:var(--mono);font-size:10px;color:var(--faint)}
+  .cap{padding:6px 18px 4px;font-size:13px;line-height:1.5}
+  .cap b{font-family:var(--disp);font-weight:500}
+
+  .pinform-group {margin-bottom:14px}
+  .pinform-group label {display:block;font-family:var(--mono);font-size:10px;font-weight:700;color:var(--soft);margin-bottom:5px}
+  .pinform-group input {width:100%;border:1px solid var(--line2);border-radius:10px;padding:11px;background:var(--card);font-family:var(--body);font-size:13px;outline:none}
+  .upload-box {border:2px dashed var(--line2);border-radius:12px;padding:24px;text-align:center;background:var(--card);cursor:pointer}
+  .upload-box.has-file {border-style:solid;border-color:var(--accent);background:var(--accent-soft)}
+  .act{display:flex;align-items:center;justify-content:center;gap:8px;border-radius:12px;padding:13px;font-family:var(--disp);font-weight:500;font-size:14px;cursor:pointer;border:1px solid var(--line2);background:transparent;color:var(--ink);width:100%}
+  .act.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+  svg.ic{stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="phone">
+    <div class="curate-panel" id="scopePanel"></div>
+    <div class="curate-panel" id="tagPanel"></div>
+    <div class="sheet" id="boardPicker"></div>
+    <div class="sheet" id="topPicker"></div>
+    <div class="sheet" id="editProfile"></div>
+    <div class="sheet" id="settings"></div>
+
+    <div class="statusbar">
+      <span>9:41</span>
+      <span class="icons">
+        <svg class="ic" style="width:15px;height:15px" viewBox="0 0 24 24"><path d="M2 20h.01M6 20v-4M10 20v-8M14 20V8M18 20V4"/></svg>
+        <svg class="ic" style="width:15px;height:15px" viewBox="0 0 24 24"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 15.5a6 6 0 0 1 7 0M12 18.5h.01"/></svg>
+        <svg class="ic" style="width:17px;height:15px" viewBox="0 0 24 24"><rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 11v2"/></svg>
+      </span>
+    </div>
+
+    <div class="topbar">
+      <div class="wordmark">lookmap<span class="d">.</span></div>
+      <div class="topctl">
+        <button class="scopepill" id="scopePill" data-act="scopetoggle">
+          <svg class="ic" style="width:13px;height:13px" viewBox="0 0 24 24"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg>
+          <span id="scopeLabel">Los Angeles</span>
+          <svg class="ic" style="width:11px;height:11px" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="screen" id="screen"></div>
+
+    <div class="nav" id="nav">
+      <button data-act="tab" data-tab="feed" class="on">
+        <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.6 8.4-2.1 5.1-5.1 2.1 2.1-5.1z"/></svg>
+        <span>Discover</span>
+      </button>
+      <button data-act="tab" data-tab="map">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M9 5 3 7v12l6-2 6 2 6-2V5l-6 2-6-2Z"/><path d="M9 5v12M15 7v12"/></svg>
+        <span>Map</span>
+      </button>
+      <button class="logbtn" data-act="addpin-form">
+        <span class="logcirc"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>
+        <span>Log</span>
+      </button>
+      <button data-act="tab" data-tab="profile">
+        <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+        <span>Profile</span>
+      </button>
+    </div>
+  </div>
+  <div class="tagline"><b>lookmap</b> · discover spots by vibe + place · log where you've been — journal it, flex it, share it</div>
+</div>
+
+<script>
+(function(){
+  var KIND={film:"FILM",tv:"TV",mv:"MUSIC VIDEO",album:"ALBUM COVER"};
+  var PIC=function(seed){return "https://picsum.photos/seed/"+seed+"/500/600";};
+
+  var S=[
+    {id:'griffith',nm:'Griffith Observatory',hd:'Los Feliz',city:'Los Angeles',country:'United States',img:'https://images.unsplash.com/photo-1549444192-f04bbf63182b?q=80&w=500&auto=format&fit=crop',r:520,lat:34.1184,lng:-118.3004,vibe:['golden hour','cinematic','art deco'],ref:{kind:'film',work:'La La Land',year:'2016'}},
+    {id:'angels',nm:'Angels Flight Railway',hd:'DTLA',city:'Los Angeles',country:'United States',img:'https://images.unsplash.com/photo-1629141011059-86c5f782f9c3?q=80&w=500&auto=format&fit=crop',r:380,lat:34.0512,lng:-118.2497,vibe:['vintage','cinematic'],ref:{kind:'film',work:'La La Land',year:'2016'}},
+    {id:'knoll',nm:'Angels Knoll Bench',hd:'DTLA',city:'Los Angeles',country:'United States',img:'https://images.unsplash.com/photo-1579532562143-6c8a70519395?q=80&w=500&auto=format&fit=crop',r:420,lat:34.0509,lng:-118.2493,vibe:['cinematic','vintage'],ref:{kind:'film',work:'(500) Days of Summer',year:'2009'}},
+    {id:'bradbury',nm:'Bradbury Building',hd:'DTLA',city:'Los Angeles',country:'United States',img:'https://images.unsplash.com/photo-1582236173007-cfa2df2ee3cc?q=80&w=500&auto=format&fit=crop',r:560,lat:34.0505,lng:-118.2480,vibe:['vintage','industrial'],ref:{kind:'film',work:'Blade Runner',year:'1982'}},
+    {id:'union',nm:'Union Station LA',hd:'DTLA',city:'Los Angeles',country:'United States',img:'https://images.unsplash.com/photo-1569336415962-a4bd9f69cd83?q=80&w=500&auto=format&fit=crop',r:400,lat:34.0561,lng:-118.2365,vibe:['vintage','cinematic'],ref:{kind:'film',work:'Blade Runner 2049',year:'2017'}},
+    {id:'carroll',nm:'Carroll Ave Victorians',hd:'Hollywood',city:'Los Angeles',country:'United States',img:'https://images.unsplash.com/photo-1513694203232-719a280e022f?q=80&w=500&auto=format&fit=crop',r:500,lat:34.0726,lng:-118.2605,vibe:['vintage','cinematic'],ref:{kind:'mv',work:'M. Jackson — Thriller',year:'1983'}},
+    {id:'musso',nm:'Musso & Frank Grill',hd:'Hollywood',city:'Los Angeles',country:'United States',img:'https://images.unsplash.com/photo-1543007630-9710e4a00a20?q=80&w=500&auto=format&fit=crop',r:420,lat:34.1016,lng:-118.3267,vibe:['vintage','cinematic'],ref:{kind:'film',work:'Once Upon a Time in Hollywood',year:'2019'}},
+    {id:'river',nm:'LA River Banks',hd:'DTLA',city:'Los Angeles',country:'United States',img:'https://images.unsplash.com/photo-1528605248644-14dd04022da1?q=80&w=500&auto=format&fit=crop',r:480,lat:34.1108,lng:-118.2589,vibe:['industrial','vintage'],ref:{kind:'film',work:'Grease',year:'1978'}},
+    {id:'six',nm:'6th Street Bridge',hd:'DTLA',city:'Los Angeles',country:'United States',img:'https://images.unsplash.com/photo-1681229415891-925a1768c642?q=80&w=500&auto=format&fit=crop',r:540,lat:34.0388,lng:-118.2300,vibe:['industrial','minimal'],ref:null},
+    {id:'pinkwall',nm:'Paul Smith Pink Wall',hd:'Melrose',city:'Los Angeles',country:'United States',img:'https://images.unsplash.com/photo-1528459801416-a9e53bbf4e17?q=80&w=500&auto=format&fit=crop',r:520,lat:34.0838,lng:-118.3690,vibe:['pink','minimal','pastel'],ref:null},
+    {id:'echo',nm:'Echo Park Lake',hd:'Echo Park',city:'Los Angeles',country:'United States',img:'https://images.unsplash.com/photo-1533105079780-92b9be482077?q=80&w=500&auto=format&fit=crop',r:380,lat:34.0742,lng:-118.2600,vibe:['pastel','golden hour'],ref:null},
+    {id:'venice',nm:'Venice Canals',hd:'Venice Beach',city:'Los Angeles',country:'United States',img:'https://images.unsplash.com/photo-1505245208761-ba872912fac0?q=80&w=500&auto=format&fit=crop',r:420,lat:33.9849,lng:-118.4695,vibe:['pastel','golden hour'],ref:null},
+    {id:'books',nm:'The Last Bookstore',hd:'DTLA',city:'Los Angeles',country:'United States',img:'https://images.unsplash.com/photo-1544947950-fa07a98d237f?q=80&w=500&auto=format&fit=crop',r:460,lat:34.0479,lng:-118.2495,vibe:['vintage','minimal'],ref:null},
+    {id:'johnies',nm:'Johnie\u2019s Coffee Shop',hd:'Mid-Wilshire',city:'Los Angeles',country:'United States',img:'https://images.unsplash.com/photo-1567521464027-f127ff144326?q=80&w=500&auto=format&fit=crop',r:470,lat:34.0622,lng:-118.3608,vibe:['vintage','cinematic','retro'],ref:{kind:'film',work:'The Big Lebowski',year:'1998'}},
+    {id:'greystone',nm:'Greystone Mansion',hd:'Beverly Hills',city:'Los Angeles',country:'United States',img:'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?q=80&w=500&auto=format&fit=crop',r:540,lat:34.0921,lng:-118.4007,vibe:['old money','cinematic','dark academia'],ref:{kind:'film',work:'There Will Be Blood',year:'2007'}},
+    {id:'randys',nm:'Randy\u2019s Donuts',hd:'Inglewood',city:'Los Angeles',country:'United States',img:'https://images.unsplash.com/photo-1551024601-bec78aea704b?q=80&w=500&auto=format&fit=crop',r:430,lat:33.9416,lng:-118.3792,vibe:['retro','iconic','neon'],ref:{kind:'film',work:'Iron Man',year:'2010'}},
+    {id:'vista',nm:'Vista Theatre',hd:'Los Feliz',city:'Los Angeles',country:'United States',img:'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?q=80&w=500&auto=format&fit=crop',r:450,lat:34.0967,lng:-118.2879,vibe:['vintage','cinematic','neon'],ref:{kind:'film',work:'Once Upon a Time in Hollywood',year:'2019'}},
+    {id:'abbey',nm:'Abbey Road Crossing',hd:'St John\u2019s Wood',city:'London',country:'United Kingdom',img:PIC('abbeyrd'),r:380,lat:51.5320,lng:-0.1777,vibe:['iconic','music'],ref:{kind:'album',work:'The Beatles — Abbey Road',year:'1969'}},
+    {id:'notting',nm:'Notting Hill Blue Door',hd:'Notting Hill',city:'London',country:'United Kingdom',img:PIC('nottinghill'),r:430,lat:51.5168,lng:-0.2050,vibe:['charming','film','pastel'],ref:{kind:'film',work:'Notting Hill',year:'1999'}},
+    {id:'berwick',nm:'Berwick Street',hd:'Soho',city:'London',country:'United Kingdom',img:PIC('berwickst'),r:500,lat:51.5138,lng:-0.1360,vibe:['street','music','grunge'],ref:{kind:'album',work:'Oasis — Morning Glory',year:'1995'}},
+    {id:'phonebox',nm:'Westminster Phone Boxes',hd:'Westminster',city:'London',country:'United Kingdom',img:PIC('redphonebox'),r:540,lat:51.5101,lng:-0.1257,vibe:['phone booth','iconic','red'],ref:null}
+  ];
+
+  var mineIds=['six','pinkwall','river','echo','carroll','books'];
+  function byId(id){for(var i=0;i<S.length;i++)if(S[i].id===id)return S[i];}
+  function allIds(){return S.map(function(s){return s.id;});}
+
+  var BOARDS=[
+    {id:'saves',name:'Saves',items:[{sid:'griffith',pid:'griffith-0'},{sid:'angels',pid:'angels-0'},{sid:'bradbury',pid:'bradbury-0'},{sid:'pinkwall',pid:'pinkwall-0'}]},
+    {id:'london',name:'London Trip',items:[{sid:'abbey',pid:'abbey-0'},{sid:'notting',pid:'notting-0'},{sid:'berwick',pid:'berwick-0'},{sid:'phonebox',pid:'phonebox-0'}]},
+    {id:'industrial',name:'Industrial',items:[{sid:'six',pid:'six-0'},{sid:'river',pid:'river-0'},{sid:'union',pid:'union-0'},{sid:'bradbury',pid:'bradbury-1'}]}
+  ];
+  function boardById(id){for(var i=0;i<BOARDS.length;i++)if(BOARDS[i].id===id)return BOARDS[i];}
+  function findPost(sid,pid){var s=byId(sid);if(!s)return null;for(var i=0;i<s.posts.length;i++)if(s.posts[i].id===pid)return s.posts[i];return null;}
+  function itemImg(it){var s=byId(it.sid);if(!s)return '';var p=findPost(it.sid,it.pid);return (p&&p.img)?p.img:s.img;}
+  function boardHasItem(bd,sid){for(var i=0;i<bd.items.length;i++)if(bd.items[i].sid===sid)return true;return false;}
+
+  // tag dashboard
+  var userTags=['golden hour','cinematic','vintage','industrial','pastel','minimal'];
+  var activeTags=[], tagEdit=false;
+  var TAGPOOL=['golden hour','cinematic','vintage','industrial','pastel','minimal','pink','art deco','grunge','old money'];
+  var TAGLIB=[
+    {cat:'Aesthetics',tags:['golden hour','cinematic','vintage','industrial','pastel','minimal','y2k','grunge','old money','art deco','cottagecore','brutalist','dreamy','moody','ethereal','retro','futuristic','noir','neon','monochrome','maximalist','dark academia','light academia','mid-century','gothic','whimsical','streetwear','avant-garde','editorial','film grain','overexposed','sun-drenched','coastal']},
+    {cat:'Landscape',tags:['desert','alley','suburb','beach','mountains','forest','cliffs','lake','field','dunes','canyon','wetlands','valley','waterfall','river','meadow','jungle','glacier','volcano','cave','salt flat','prairie','marsh','coastline','tide pools','hills','lagoon','hot spring']},
+    {cat:'Objects',tags:['phone booth','neon sign','payphone','graffiti wall','palm trees','staircase','red door','escalator','bus stop','vending machine','gas station','ferris wheel','carousel','vintage car','motorcycle','bicycle','mirror','chain link fence','fire escape','water tower','billboard','mural','fountain','statue','clock tower','lamppost','bench','swing set','train tracks','shopping cart','umbrella','ladder','telephone','vinyl','jukebox','arcade machine']},
+    {cat:'Film & TV',tags:['La La Land','Blade Runner','Blade Runner 2049','Thriller','Once Upon a Time in Hollywood','Grease','(500) Days of Summer','Notting Hill','The Big Lebowski','There Will Be Blood','Iron Man','Drive','Euphoria','Back to the Future','Pulp Fiction','The Grand Budapest Hotel','Stranger Things','Twilight','Spider-Man','Pretty Woman','Clueless','Mean Girls','The Notebook','Lady Bird','Call Me By Your Name','Barbie','Oppenheimer','Saltburn','Home Alone','Ferris Bueller','Rebel Without a Cause','Chinatown','Inception','Joker','Whiplash','Her','Lost in Translation','Licorice Pizza','Babylon','Nightcrawler','Fight Club','The Social Network','Heat','Boogie Nights','Top Gun','Friends','Sex and the City','Gossip Girl','The O.C.','Mad Men','Succession','The White Lotus','Twin Peaks','Breaking Bad','Mulholland Drive','Beverly Hills Cop','David Lynch','Quentin Tarantino','Wes Anderson','Christopher Nolan','Stanley Kubrick','Martin Scorsese','Alfred Hitchcock','Greta Gerwig','Sofia Coppola','Paul Thomas Anderson','Denis Villeneuve','David Fincher','Steven Spielberg','Spike Lee','Coen Brothers','Wong Kar-wai','Akira Kurosawa','Hayao Miyazaki','Federico Fellini','Andrei Tarkovsky','Agnès Varda','Pedro Almodóvar','Guillermo del Toro','Bong Joon-ho','Park Chan-wook','Ari Aster','Jordan Peele','Robert Eggers','Yorgos Lanthimos','Luca Guadagnino','Tim Burton','Ridley Scott','Francis Ford Coppola','Terrence Malick','Richard Linklater','Harmony Korine','Gaspar Noé','Céline Sciamma','Barry Jenkins','Damien Chazelle','Sean Baker','Noah Baumbach','Safdie Brothers','Nicolas Winding Refn','Edgar Wright','Spike Jonze','John Carpenter','Billy Wilder','Orson Welles','John Waters']},
+    {cat:'Music & icons',tags:['Abbey Road','Harry Styles','Olivia Rodrigo','Lana Del Rey','Taylor Swift','Billie Eilish','Sabrina Carpenter','Chappell Roan','Dua Lipa','Ariana Grande','Lady Gaga','Charli XCX','Tyler the Creator','Frank Ocean','SZA','The Weeknd','Kendrick Lamar','Kanye','Travis Scott','Bad Bunny','Drake','Doja Cat','A$AP Rocky','Post Malone','Bruno Mars','Childish Gambino','Steve Lacy','Mac Miller','Tame Impala','Arctic Monkeys','The 1975','Clairo','Phoebe Bridgers','Gorillaz','Daft Punk','Beyonce','Rihanna','Justin Bieber','Adele','Michael Jackson','The Beatles','Oasis','Nirvana','Amy Winehouse','David Bowie','Prince','Madonna','Fleetwood Mac','Radiohead','Pink Floyd','The Rolling Stones']},
+    {cat:'Places',tags:['rooftop','diner','parking garage','bridge','canal','underpass','laundromat','motel','arcade','bowling alley','roller rink','drive-in','library','bookstore','record store','cafe','subway station','train station','airport','pier','boardwalk','parking lot','basketball court','tennis court','swimming pool','greenhouse','chapel','cemetery','observatory','lighthouse','tunnel','stadium']}
+  ];
+
+  // ---------- scope (coordinate-based; provider behind a swappable adapter) ----------
+  // The app only ever touches this normalized place shape:
+  //   {name,label,lat,lng,bbox:[south,north,west,east],level,country,state,city,placeId}
+  // Switching geocoders later = rewrite Geo.search ONLY. Spots are filtered by lat/lng falling
+  // inside a place's bbox, so saved coordinates survive any provider change untouched.
+  var scopeSel=[{name:'Los Angeles',label:'Los Angeles, California',lat:34.05,lng:-118.24,bbox:[33.70,34.34,-118.67,-118.16],level:'city',city:'Los Angeles',state:'California',country:'United States',placeId:'seed:la'}];
+  var scopeMode='city', scopeGlobal=false, scopeQuery='', scopeBusy=false, scopeErr=false, scopeLastResults=[], scopeDebounce=null;
+  var SCOPE_SUGGEST=[
+    {name:'Los Angeles',label:'Los Angeles, California',lat:34.05,lng:-118.24,bbox:[33.70,34.34,-118.67,-118.16],level:'city',city:'Los Angeles',state:'California',country:'United States',placeId:'seed:la'},
+    {name:'London',label:'London, England',lat:51.5074,lng:-0.1278,bbox:[51.28,51.69,-0.51,0.33],level:'city',city:'London',state:'England',country:'United Kingdom',placeId:'seed:london'}
+  ];
+  var Geo={
+    provider:'nominatim',
+    endpoint:'https://nominatim.openstreetmap.org/search',
+    featureType:function(mode){return mode==='country'?'country':mode==='state'?'state':'settlement';},
+    toPlace:function(r){
+      var a=r.address||{}, lat=parseFloat(r.lat), lng=parseFloat(r.lon);
+      if(isNaN(lat)||isNaN(lng))return null;
+      var bb=r.boundingbox?r.boundingbox.map(parseFloat):null;
+      var bbox=(bb&&bb.length===4)?[bb[0],bb[1],bb[2],bb[3]]:[lat-0.15,lat+0.15,lng-0.15,lng+0.15];
+      var city=a.city||a.town||a.village||a.hamlet||a.municipality||null;
+      var state=a.state||a.region||a.province||null;
+      var country=a.country||null;
+      var short=r.name||(r.display_name?r.display_name.split(',')[0]:(city||state||country||'Place'));
+      var ctx=[]; if(state&&state!==short)ctx.push(state); if(country&&country!==short&&country!==state)ctx.push(country);
+      return {name:short,label:short+(ctx.length?', '+ctx.join(', '):''),lat:lat,lng:lng,bbox:bbox,level:(r.addresstype||'place'),city:city,state:state,country:country,placeId:'osm:'+r.osm_type+r.osm_id};
+    },
+    search:function(query,mode){
+      var url=this.endpoint+'?format=jsonv2&addressdetails=1&limit=12&dedupe=1&featuretype='+this.featureType(mode)+'&q='+encodeURIComponent(query);
+      var self=this;
+      return fetch(url,{headers:{'Accept':'application/json'}}).then(function(r){return r.json();}).then(function(arr){
+        var out=[],seen={};
+        for(var i=0;i<arr.length;i++){var p=self.toPlace(arr[i]); if(!p||seen[p.label])continue; seen[p.label]=1; out.push(p);}
+        return out;
+      });
+    },
+    geocode:function(query){
+      var url=this.endpoint+'?format=jsonv2&addressdetails=1&limit=6&q='+encodeURIComponent(query);
+      var self=this;
+      return fetch(url,{headers:{'Accept':'application/json'}}).then(function(r){return r.json();}).then(function(arr){
+        var out=[]; for(var i=0;i<arr.length;i++){var p=self.toPlace(arr[i]); if(!p)continue; p.display=arr[i].display_name||p.label; out.push(p);} return out;
+      });
+    }
+  };
+  function pointInBBox(lat,lng,b){return lat>=b[0]&&lat<=b[1]&&lng>=b[2]&&lng<=b[3];}
+  function scopeHas(pid){for(var i=0;i<scopeSel.length;i++)if(scopeSel[i].placeId===pid)return true;return false;}
+
+  var favs={};
+  // map facets
+  var mapFacet='all', selectedBoard='saves', mapSearch='';
+  // logging flow
+  var logPlace=null, logLocQuery='', logLocResults=[], logLocBusy=false, logLocDebounce=null, logMap=null, logMarker=null, logPickQuery='';
+  // tag picker (library only), board picker (per-pic), edit tracking, top spots
+  var logTags=[], logTagQuery='', boardPickItem=null, myCreated=[], topSpots=['six','pinkwall','river'];
+
+  var COLLECTIONS=[
+    {tag:'golden hour',cn:'Golden hour gold',cs:'soft-light spots',imgs:['griffith','echo','venice','angels']},
+    {tag:'industrial',cn:'Industrial & raw',cs:'concrete textures',imgs:['six','river','bradbury','union']}
+  ];
+
+  var HANDLES=['@noir.frames','@latophoto','@y2kbby','@mood.scout','@filmgrain','@goldenhr'];
+  var CAPS=['golden hour hits different here','came for the vibe, stayed for the light','peak atmospheric energy','shot on film, no edits'];
+  function avInit(h){return h.replace(/[^a-z]/gi,'').substr(0,2).toUpperCase();}
+  function ago(d){return d===0?'today':d+'d ago';}
+  for(var y=0;y<S.length;y++){
+    var n=4, posts=[];
+    for(var i=0;i<n;i++){var by=HANDLES[Math.floor(Math.random()*HANDLES.length)];
+      posts.push({id:S[y].id+'-'+i,by:by,av:avInit(by),likes:12+Math.floor(Math.random()*400),liked:false,days:1+Math.floor(Math.random()*20),cap:CAPS[Math.floor(Math.random()*CAPS.length)],link:Math.random()>0.5?'instagram':null});}
+    S[y].posts=posts;
+  }
+
+  var screen=document.getElementById('screen');
+  var profTab='pins', stack=[], mockUploadedImgUrl=null, sortMode='top';
+  var me={name:'You',handle:'@creative.scout',bio:'LA-based scout — cinematic spots + fit-pic backdrops.',pic:null};
+  var settings={dark:false,location:true,privateAcct:false,notifs:true};
+  var pfpTemp=null;
+  function applyTheme(){var ph=document.querySelector('.phone'); if(ph)ph.classList.toggle('dark',settings.dark);}
+
+  function pcard(s){
+    var h=Math.round(s.r*0.58);
+    var cr=s.ref?'<div class="credit"><span class="k">'+KIND[s.ref.kind]+'</span><span class="w">'+s.ref.work+'</span></div>':'';
+    return '<div class="pcard" data-act="detail" data-id="'+s.id+'">'+
+      '<div class="imgwrap" style="height:'+h+'px;"><img src="'+s.img+'" alt="" loading="lazy">'+
+      '<span class="vbadge">'+s.vibe[0]+'</span>'+cr+'</div>'+
+      '<div class="pfoot"><div class="nm">'+s.nm+'</div><div class="hd">'+s.hd+'</div></div></div>';
+  }
+  function collectionCard(c){
+    var h='<div class="collection" data-act="collection" data-tag="'+c.tag+'"><div class="cmos">';
+    for(var i=0;i<4;i++){var s=byId(c.imgs[i]);h+='<div class="cell"><img src="'+(s?s.img:'')+'" alt="" loading="lazy"></div>';}
+    h+='</div><div class="cf"><div class="ck"><svg class="ic" style="width:11px;height:11px" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>COLLECTION</div>'+
+      '<div class="cn">'+c.cn+'</div><div class="cs">'+c.tag+' · '+c.cs+'</div></div></div>';
+    return h;
+  }
+
+  // ---------- scope ----------
+  function scopeLabel(){ if(scopeGlobal)return 'Everywhere'; if(!scopeSel.length)return 'Everywhere'; return scopeSel[0].name+(scopeSel.length>1?' +'+(scopeSel.length-1):''); }
+  function setScopePill(){
+    document.getElementById('scopeLabel').textContent=scopeLabel();
+    var p=document.getElementById('scopePill');
+    var isDefault=(!scopeGlobal&&scopeSel.length===1&&scopeSel[0].placeId==='seed:la');
+    if((scopeGlobal||scopeSel.length)&&!isDefault)p.classList.add('active'); else p.classList.remove('active');
+  }
+  function spotInScope(s){
+    if(scopeGlobal)return true;
+    if(!scopeSel.length)return true;
+    if(s.lat==null)return false;
+    for(var i=0;i<scopeSel.length;i++)if(pointInBBox(s.lat,s.lng,scopeSel[i].bbox))return true;
+    return false;
+  }
+  function scopePanelHTML(){
+    var h='<div class="curate-title">Scope</div><div class="curate-section"><label>ZOOM LEVEL</label><div class="level-toggle">';
+    var lv=[['city','City / town'],['state','State'],['country','Country'],['global','Global']];
+    var activeLv=scopeGlobal?'global':scopeMode;
+    for(var i=0;i<lv.length;i++)h+='<button class="'+(activeLv===lv[i][0]?'on':'')+'" data-act="scopelvl" data-l="'+lv[i][0]+'">'+lv[i][1]+'</button>';
+    h+='</div></div>';
+    if(scopeGlobal){ h+='<div class="scopenote">Showing every spot, everywhere. Pick a city, state, or country to focus the feed and map.</div>'; return h; }
+    h+='<div class="curate-section"><label>SELECTED (blend as many as you like)</label><div class="tag-pool">';
+    if(scopeSel.length){for(var c=0;c<scopeSel.length;c++)h+='<button class="tag-toggle on" data-act="scoperemove" data-i="'+c+'">'+scopeSel[c].name+' ×</button>';}
+    else h+='<span class="scopenote">none yet — search below to add</span>';
+    h+='</div></div>';
+    var ph=scopeMode==='country'?'search any country…':scopeMode==='state'?'search any state or region…':'search any city or town…';
+    h+='<div class="curate-section"><div class="searchbox" style="margin:0 0 10px"><svg class="ic" style="width:15px;height:15px;color:var(--faint)" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><input id="scopeSearchInput" placeholder="'+ph+'" value="'+scopeQuery.replace(/"/g,'&quot;')+'" autocomplete="off"></div><div id="scopeResults">'+scopeResultsHTML()+'</div></div>';
+    return h;
+  }
+  function scopeResultsHTML(){
+    if(scopeBusy)return '<div class="scopenote">Searching OpenStreetMap…</div>';
+    if(scopeErr)return '<div class="scopenote">Couldn\u2019t reach the geocoder — check your connection and try again.</div>';
+    if(!scopeQuery.trim()){
+      if(scopeMode==='city'){
+        var sugg=SCOPE_SUGGEST.filter(function(p){return !scopeHas(p.placeId);});
+        var h='<label>WITH SPOTS NOW</label><div class="tag-pool">';
+        if(sugg.length){for(var i=0;i<sugg.length;i++)h+='<button class="tag-toggle" data-act="scopepick" data-sg="'+i+'">'+sugg[i].name+'</button>';}
+        else h+='<span class="scopenote">both added</span>';
+        return h+'</div><div class="scopenote" style="margin-top:8px">Type to search any city or town worldwide — live via OpenStreetMap.</div>';
+      }
+      return '<div class="scopenote">Type to search any '+(scopeMode==='country'?'country':'state or region')+' worldwide — live via OpenStreetMap.</div>';
+    }
+    if(!scopeLastResults.length)return '<div class="scopenote">No matches for \u201c'+scopeQuery+'\u201d.</div>';
+    var h2='<div class="tag-pool">';
+    for(var j=0;j<scopeLastResults.length;j++){var added=scopeHas(scopeLastResults[j].placeId);
+      h2+='<button class="tag-toggle'+(added?' on':'')+'" data-act="scopeadd" data-i="'+j+'">'+(added?'✓ ':'')+scopeLastResults[j].label+'</button>';}
+    return h2+'</div>';
+  }
+  function renderScopeResults(){var el=document.getElementById('scopeResults');if(el)el.innerHTML=scopeResultsHTML();}
+  function onScopeInput(val){
+    scopeQuery=val; scopeErr=false;
+    if(scopeDebounce)clearTimeout(scopeDebounce);
+    if(!val.trim()){scopeLastResults=[];scopeBusy=false;renderScopeResults();return;}
+    scopeBusy=true; renderScopeResults();
+    scopeDebounce=setTimeout(function(){
+      Geo.search(val.trim(),scopeMode).then(function(res){scopeLastResults=res;scopeBusy=false;renderScopeResults();})
+        .catch(function(){scopeLastResults=[];scopeBusy=false;scopeErr=true;renderScopeResults();});
+    },350);
+  }
+  function renderScope(){
+    document.getElementById('scopePanel').innerHTML=scopePanelHTML();
+    var si=document.getElementById('scopeSearchInput');
+    if(si)si.addEventListener('input',function(){onScopeInput(si.value);});
+  }
+
+  // ---------- tag dashboard + tag search ----------
+  function tagDashboard(){
+    var h='<div class="tagdash">';
+    h+='<button class="tdbtn'+(tagEdit?' on':'')+'" data-act="tagedit" title="Edit tags">'+
+      (tagEdit?'<svg class="ic" style="width:15px;height:15px" viewBox="0 0 24 24"><path d="M5 12l5 5 9-9"/></svg>':'<svg class="ic" style="width:14px;height:14px" viewBox="0 0 24 24"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3Z"/><path d="M13.5 6.5l3 3"/></svg>')+'</button>';
+    h+='<button class="tdbtn" data-act="tagsearchopen" title="Search tags"><svg class="ic" style="width:15px;height:15px" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></button>';
+    for(var i=0;i<userTags.length;i++){
+      var t=userTags[i],on=activeTags.indexOf(t)>=0;
+      h+='<button class="tdtag'+(on?' on':'')+'" data-act="tagtoggle" data-t="'+t+'">'+t+(tagEdit?'<span class="x" data-act="tagremove" data-t="'+t+'">×</span>':'')+'</button>';
+    }
+    h+='</div>';
+    if(tagEdit){
+      h+='<div class="edithint">tap × to remove · search adds new tags · reorder is drag-and-drop in the build</div>';
+      var avail=TAGPOOL.filter(function(t){return userTags.indexOf(t)<0;});
+      if(avail.length){h+='<div class="addpool">';for(var j=0;j<avail.length;j++)h+='<button class="ap" data-act="tagadd" data-t="'+avail[j]+'">+ '+avail[j]+'</button>';h+='</div>';}
+    }
+    return h;
+  }
+  function tagPanelHTML(q){
+    q=q||'';
+    return '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px"><div class="curate-title" style="margin:0">Search tags</div>'+
+      '<button data-act="tagsearchclose" title="Close" style="background:none;border:1px solid var(--line2);border-radius:50%;width:28px;height:28px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--ink)"><svg class="ic" style="width:14px;height:14px" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'+
+      '<div class="searchbox" style="margin:0 0 12px"><svg class="ic" style="width:16px;height:16px;color:var(--faint)" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><input id="tagSearchInput" placeholder="films, celebrities, landscapes…" value="'+q+'"></div>'+
+      '<div id="tagSearchResults">'+tagResultsHTML(q)+'</div>';
+  }
+  function tagResultsHTML(qRaw){
+    var q=(qRaw||'').trim(), ql=q.toLowerCase(), PREVIEW=6, h='';
+    for(var i=0;i<TAGLIB.length;i++){
+      var grp=TAGLIB[i], matches=grp.tags.filter(function(t){return !ql||t.toLowerCase().indexOf(ql)>=0;});
+      if(!matches.length)continue;
+      var show=ql?matches:matches.slice(0,PREVIEW), more=!ql&&matches.length>PREVIEW;
+      h+='<div class="curate-section"><label>'+grp.cat+'</label><div class="tag-pool">';
+      for(var j=0;j<show.length;j++){var added=userTags.indexOf(show[j])>=0;
+        h+='<button class="tag-toggle'+(added?' on':'')+'" data-act="tagaddsearch" data-t="'+show[j].replace(/"/g,'&quot;')+'">'+(added?'✓ ':'')+show[j]+'</button>';}
+      if(more)h+='<button class="tag-toggle" data-act="tagfocussearch" title="Search for more" style="border-style:dashed;font-weight:700">+</button>';
+      h+='</div></div>';
+    }
+    if(!h){
+      h = ql
+        ? '<div class="scopenote">No tag matches \u201c'+q+'\u201d. lookmap uses a curated tag library to keep search clean — request a new tag if you think it\u2019s missing.</div>'
+        : '<div class="scopenote">Type to search the tag library.</div>';
+    }
+    return h;
+  }
+  function renderTagPanel(q){document.getElementById('tagPanel').innerHTML=tagPanelHTML(q);}
+
+  // ---------- feed ----------
+  function spotMatchesTag(s,t){
+    t=t.toLowerCase();
+    for(var i=0;i<s.vibe.length;i++)if(s.vibe[i].toLowerCase()===t)return true;
+    if(s.ref&&s.ref.work.toLowerCase().indexOf(t)>=0)return true;
+    if(s.nm.toLowerCase().indexOf(t)>=0)return true;
+    return false;
+  }
+  function feedIds(){
+    return allIds().filter(function(id){
+      var s=byId(id); if(!s)return false;
+      if(!spotInScope(s))return false;
+      if(activeTags.length){ var any=activeTags.some(function(t){return spotMatchesTag(s,t);}); if(!any)return false; }
+      return true;
+    });
+  }
+  // ---------- ranking + editorial rails (prototype scaffolding for real curation) ----------
+  function engOf(s){var t=0;for(var i=0;i<s.posts.length;i++)t+=(s.posts[i].likes||0)+((s.posts[i].img)?40:0);return t;}
+  function recentOf(s){var m=999;for(var i=0;i<s.posts.length;i++)if(s.posts[i].days<m)m=s.posts[i].days;return m;}
+  function scopeCenter(){ if(scopeGlobal||!scopeSel.length)return null; var b=scopeSel[0].bbox; return [(b[0]+b[1])/2,(b[2]+b[3])/2]; }
+  function distTo(s,c){var dx=s.lat-c[0],dy=s.lng-c[1];return dx*dx+dy*dy;}
+  function sortSpots(ids){
+    var arr=ids.slice();
+    if(sortMode==='recent'){arr.sort(function(a,b){return recentOf(byId(a))-recentOf(byId(b));});}
+    else if(sortMode==='nearby'){var c=scopeCenter(); if(c){arr.sort(function(a,b){return distTo(byId(a),c)-distTo(byId(b),c);});} else {arr.sort(function(a,b){return engOf(byId(b))-engOf(byId(a));});}}
+    else {arr.sort(function(a,b){return engOf(byId(b))-engOf(byId(a));});}
+    return arr;
+  }
+  function railCard(s,rank){
+    return '<div class="railcard" data-act="detail" data-id="'+s.id+'"><div class="ri"><img src="'+s.img+'" loading="lazy">'+(rank?'<div class="rank">'+rank+'</div>':'')+'</div><div class="rn">'+s.nm+'</div><div class="rh">'+s.hd+'</div></div>';
+  }
+  function railTrending(){
+    var ranked=feedIds().slice().sort(function(a,b){return engOf(byId(b))-engOf(byId(a));}).slice(0,6);
+    if(ranked.length<3)return '';
+    var h='<div class="railhead"><div class="rt">Trending in '+scopeLabel()+'</div><div class="rk">HOT THIS WEEK</div></div><div class="rail">';
+    for(var i=0;i<ranked.length;i++)h+=railCard(byId(ranked[i]),i+1);
+    return h+'</div>';
+  }
+  function railCollections(){
+    if(!spotInScope(byId('griffith')))return '';
+    var h='<div class="railhead"><div class="rt">Collections</div><div class="rk">STAFF PICKS</div></div><div class="rail">';
+    for(var i=0;i<COLLECTIONS.length;i++){var c=COLLECTIONS[i];
+      h+='<div class="railcard" data-act="collection" data-tag="'+c.tag+'" style="width:172px"><div class="ri" style="width:172px;height:120px;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:2px;background:transparent">';
+      for(var k=0;k<4;k++){var s=byId(c.imgs[k]);h+='<div style="overflow:hidden;border-radius:3px;background:var(--line)">'+(s?'<img src="'+s.img+'" style="width:100%;height:100%;object-fit:cover">':'')+'</div>';}
+      h+='</div><div class="rn">'+c.cn+'</div><div class="rh">'+c.tag+' · '+c.cs+'</div></div>';
+    }
+    return h+'</div>';
+  }
+  function sortBar(){
+    var opts=[['top','Top'],['recent','Recent'],['nearby','Nearby']];
+    var h='<div class="sortbar"><span class="sl">SORT</span>';
+    for(var i=0;i<opts.length;i++)h+='<button class="sortchip'+(sortMode===opts[i][0]?' on':'')+'" data-act="sortmode" data-m="'+opts[i][0]+'">'+opts[i][1]+'</button>';
+    return h+'</div>';
+  }
+  function feed(){
+    var ids=sortSpots(feedIds());
+    var h='<div class="discover-head"><div class="disc-title">Discover</div><div class="disc-sub">FIND SPOTS BY VIBE, FILM, OR PLACE</div>'+
+      '<button class="discoversearch" data-act="opensearch"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span>Search spots, vibes, films…</span></button></div>';
+    h+=tagDashboard();
+    if(!activeTags.length){
+      h+=railTrending();
+      h+=railCollections();
+      h+='<div class="eyebrow">'+scopeLabel().toUpperCase()+' · ALL SPOTS</div>';
+    } else {
+      h+='<div class="eyebrow">'+activeTags.join(' · ').toUpperCase()+' · '+ids.length+' SPOT'+(ids.length!==1?'S':'')+'</div>';
+    }
+    h+=sortBar();
+    if(ids.length===0){
+      return h+'<div style="padding:36px 24px;text-align:center;font-family:var(--mono);font-size:12px;color:var(--faint);line-height:1.6">No spots tagged this yet in this scope.<br>Be the first — hit Log to add one.</div>';
+    }
+    h+='<div class="grid">';
+    for(var j=0;j<ids.length;j++){var s=byId(ids[j]); if(s)h+=pcard(s);}
+    return h+'</div>';
+  }
+
+  function search(st){
+    return '<div style="display:flex;align-items:center;gap:8px;padding:14px 16px 2px">'+
+      '<div class="searchbox" style="flex:1;margin:0"><svg class="ic" style="width:16px;height:16px;color:var(--faint)" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>'+
+      '<input id="sq" placeholder="la la land, vintage, London…" value="'+(st.q||'')+'"></div>'+
+      '<button data-act="back" style="background:none;border:none;font-family:var(--mono);font-size:12px;color:var(--soft);cursor:pointer;padding:6px">Cancel</button></div>'+
+      '<div id="results">'+searchResults(st.q||'')+'</div>';
+  }
+  function searchResults(q){
+    q=q.toLowerCase();
+    var out=[];for(var i=0;i<S.length;i++){var s=S[i],hay=(s.nm+' '+s.hd+' '+s.city+' '+s.vibe.join(' ')+' '+(s.ref?s.ref.work:'')).toLowerCase();if(hay.indexOf(q)>=0)out.push(s);}
+    var h='<div class="resbar"><span class="cnt">'+out.length+' results</span></div><div class="grid">';
+    for(var k=0;k<out.length;k++)h+=pcard(out[k]);
+    return h+'</div>';
+  }
+
+  // ---------- map ----------
+  function map(){
+    var facets=[['all','All','<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>'],
+      ['favorites','Favorites','<path d="M12 17l-5 3 1.5-5.5L4 11l5.7-.4L12 5l2.3 5.6L20 11l-4.5 3.5L17 20Z"/>'],
+      ['mine','My pins','<path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/>'],
+      ['board','Boards','<path d="M3 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>']];
+    var h='<div class="maphead"><div class="t">Map</div><div class="s">'+scopeLabel()+' · tap a pin for details</div></div>';
+    h+='<div class="mapfacets">';
+    for(var f=0;f<facets.length;f++)h+='<button class="chip'+(mapFacet===facets[f][0]?' on':'')+'" data-act="mapfacet" data-f="'+facets[f][0]+'"><svg class="ic" viewBox="0 0 24 24">'+facets[f][2]+'</svg>'+facets[f][1]+'</button>';
+    h+='</div>';
+    if(mapFacet==='board'){
+      h+='<div class="boardchips">';
+      for(var b=0;b<BOARDS.length;b++)h+='<button class="chip'+(selectedBoard===BOARDS[b].id?' on':'')+'" data-act="mapboard" data-b="'+BOARDS[b].id+'">'+BOARDS[b].name+'</button>';
+      h+='</div>';
+    }
+    h+='<div class="mapsearch"><svg class="ic" style="width:15px;height:15px;color:var(--faint)" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><input id="mapq" placeholder="search this map…" value="'+(mapSearch||'')+'"></div>';
+    h+='<div id="lmap"></div>';
+    h+='<div class="mapcard" id="mapcard"><div class="hint">Select a marker above to parse details</div></div>';
+    return h;
+  }
+  function pinIcon(){return L.divIcon({className:'',html:'<div class="lpin"></div>',iconSize:[18,18],iconAnchor:[9,9]});}
+  function mapBaseIds(){
+    if(mapFacet==='favorites') return S.filter(function(s){return favs[s.id];}).map(function(s){return s.id;});
+    if(mapFacet==='mine') return mineIds.slice();
+    if(mapFacet==='board'){var bd=boardById(selectedBoard);if(!bd)return [];var seen={},out=[];for(var i=0;i<bd.items.length;i++){if(!seen[bd.items[i].sid]){seen[bd.items[i].sid]=1;out.push(bd.items[i].sid);}}return out;}
+    return allIds();
+  }
+  function refreshPins(){
+    var m=window._lmap, layer=window._pinLayer; if(!m||!layer)return;
+    layer.clearLayers();
+    var ids=mapBaseIds(), q=(mapSearch||'').toLowerCase(), pts=[];
+    for(var i=0;i<ids.length;i++){var s=byId(ids[i]); if(!s||s.lat==null)continue;
+      if(!spotInScope(s))continue;
+      if(q){var hay=(s.nm+' '+s.hd+' '+s.vibe.join(' ')+' '+(s.ref?s.ref.work:'')).toLowerCase(); if(hay.indexOf(q)<0)continue;}
+      (function(s){var mk=L.marker([s.lat,s.lng],{icon:pinIcon()}).bindTooltip(s.nm,{direction:'top',offset:[0,-8]})
+        .on('click',function(){document.getElementById('mapcard').innerHTML=rowcard(s);m.panTo([s.lat,s.lng]);});
+        layer.addLayer(mk);})(s);
+      pts.push([s.lat,s.lng]);
+    }
+    var mc=document.getElementById('mapcard');
+    if(!pts.length){ if(mc)mc.innerHTML='<div class="hint">No pins match this facet + scope. Widen the scope or switch facet.</div>'; }
+    else{ if(mc&&mc.querySelector('.hint'))mc.innerHTML='<div class="hint">Select a marker above to parse details</div>';
+      try{m.fitBounds(pts,{padding:[34,34],maxZoom:13});}catch(e){} }
+  }
+  function initMap(){
+    if(typeof L==='undefined')return;
+    if(window._lmap){try{window._lmap.remove();}catch(e){}}
+    var m=L.map('lmap',{zoomControl:true,attributionControl:false}).setView([34.06,-118.26],11);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{maxZoom:19,subdomains:'abcd'}).addTo(m);
+    window._lmap=m; window._pinLayer=L.layerGroup().addTo(m);
+    refreshPins();
+    setTimeout(function(){m.invalidateSize();},60);
+  }
+
+  function rowcard(s){
+    var on=favs[s.id]?' on':'';
+    return '<div class="rowcard"><div class="thumb" data-act="detail" data-id="'+s.id+'"><img src="'+s.img+'"></div>'+
+      '<div style="flex:1;min-width:0" data-act="detail" data-id="'+s.id+'"><div class="nm">'+s.nm+'</div><div class="hd">'+s.hd+' · '+s.city+'</div><div class="vb">'+s.vibe.join(' · ')+'</div></div>'+
+      '<button class="favbtn'+on+'" data-act="fav" data-id="'+s.id+'" title="Save to favorites"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.6-9.2-9C1.3 7.7 3 4.5 6.2 4.5c2 0 3.2 1.3 3.8 2.2.6-.9 1.8-2.2 3.8-2.2 3.2 0 4.9 3.2 3.4 6.5C19 15.4 12 20 12 20Z"/></svg></button></div>';
+  }
+
+  // ---------- logging: add a photo to an existing spot vs create a new spot ----------
+  function logRow(s){
+    return '<div class="rowcard" data-act="addphoto" data-id="'+s.id+'" style="cursor:pointer;margin-bottom:8px">'+
+      '<div class="thumb" style="background:var(--line)"><img src="'+s.img+'"></div>'+
+      '<div style="flex:1;min-width:0"><div class="nm">'+s.nm+'</div><div class="hd">'+s.hd+(s.city?' · '+s.city:'')+'</div></div>'+
+      '<span style="font-family:var(--mono);font-size:10px;color:var(--accent);display:flex;align-items:center;gap:3px;flex:none"><svg class="ic" style="width:14px;height:14px" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>photo</span></div>';
+  }
+  function logPickResults(){
+    var q=(logPickQuery||'').toLowerCase().trim();
+    var list=S.filter(function(s){ if(s.lat==null)return false; if(q)return (s.nm+' '+s.hd+' '+(s.city||'')).toLowerCase().indexOf(q)>=0; return scopeGlobal||spotInScope(s); });
+    if(!list.length)return '<div class="scopenote" style="padding:2px 0 8px">No matching spot on lookmap yet — create it below.</div>';
+    var h=''; for(var i=0;i<list.length;i++)h+=logRow(list[i]); return h;
+  }
+  function logPickView(){
+    return '<button class="back" data-act="back"><svg class="ic" style="width:14px;height:14px" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg>Cancel</button>'+
+      '<div style="padding:8px 16px 4px"><div class="dtitle" style="padding:0"><div class="nm">Log a spot</div></div>'+
+      '<div style="font-family:var(--mono);font-size:11px;color:var(--faint);margin:6px 0 12px;line-height:1.5">Add your photo to a place already on lookmap, or create a brand-new spot.</div></div>'+
+      '<div class="searchbox" style="margin:0 16px 6px"><svg class="ic" style="width:16px;height:16px;color:var(--faint)" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><input id="logpick-q" placeholder="find the spot you\u2019re at…" autocomplete="off" value="'+logPickQuery.replace(/"/g,'&quot;')+'"></div>'+
+      '<div class="eyebrow" id="logpick-eyebrow">'+(logPickQuery.trim()?'MATCHES':'NEAR YOU')+'</div>'+
+      '<div style="padding:6px 16px 10px" id="logpick-results">'+logPickResults()+'</div>'+
+      '<div style="padding:8px 16px 24px;border-top:1px solid var(--line)"><div style="font-family:var(--mono);font-size:11px;color:var(--faint);margin:10px 0 8px">Not on lookmap yet?</div>'+
+      '<button class="act" data-act="newspot-form"><svg class="ic" style="width:16px;height:16px" viewBox="0 0 24 24"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg>Create a new spot</button></div>';
+  }
+
+  function addPhotoView(id){
+    var s=byId(id); mockUploadedImgUrl=null; logTags=s.vibe.slice(); logTagQuery='';
+    return '<button class="back" data-act="back"><svg class="ic" style="width:14px;height:14px" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg>Back</button>'+
+      '<div style="padding:10px 18px 28px">'+
+        '<div class="dtitle" style="padding:0 0 12px 0"><div class="nm">Add your photo</div></div>'+
+        '<div class="rowcard" style="margin-bottom:16px"><div class="thumb" style="background:var(--line)"><img src="'+s.img+'"></div><div style="flex:1;min-width:0"><div class="nm">'+s.nm+'</div><div class="hd">'+s.hd+(s.city?' · '+s.city:'')+'</div></div></div>'+
+        '<div class="pinform-group"><label>YOUR UNEDITED PHOTO *</label>'+
+          '<div class="upload-box" id="upload-zone"><svg class="ic" style="width:24px;height:24px;color:var(--faint);margin:0 auto 6px" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg><div style="font-size:12px;font-weight:500" id="upload-txt">Tap to select local file</div></div>'+
+          '<input type="file" id="form-file" accept="image/*" style="display:none"></div>'+
+        '<div class="pinform-group"><label>TAGS FOR YOUR SHOT — auto-filled from this spot, tweak to your vibe</label><div id="form-tags-selected" class="ftag-sel"></div><input type="text" id="form-tagq" placeholder="add a tag (night, golden hour, neon…)" autocomplete="off"><div id="form-tag-results"></div></div>'+
+        '<div class="pinform-group"><label>CAPTION (OPTIONAL)</label><input type="text" id="ap-cap" placeholder="e.g., shot at night, totally different vibe" autocomplete="off"></div>'+
+        '<div class="pinform-group"><label>LINK IG / TIKTOK POST (OPTIONAL)</label><input type="text" id="ap-ig" placeholder="https://instagram.com/p/..." autocomplete="off"></div>'+
+        '<div style="margin-top:8px"><button class="act primary" data-act="submit-photo" data-id="'+s.id+'">Post to '+s.nm+'</button></div>'+
+        '<div style="font-family:var(--mono);font-size:10px;color:var(--faint);text-align:center;margin-top:10px;line-height:1.5">Posts instantly — lands on this spot\u2019s page and your map journal. No approval needed.</div>'+
+      '</div>';
+  }
+
+  function newSpotView(){
+    mockUploadedImgUrl=null; logPlace=null; logLocQuery=''; logLocResults=[]; logLocBusy=false; logTags=[]; logTagQuery='';
+    return '<button class="back" data-act="back"><svg class="ic" style="width:14px;height:14px" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg>Back</button>'+
+      '<div style="padding:10px 18px 28px">'+
+        '<div class="dtitle" style="padding:0 0 4px 0"><div class="nm">Create a new spot</div></div>'+
+        '<div style="font-family:var(--mono);font-size:11px;color:var(--faint);margin-bottom:16px;line-height:1.5">For places not on lookmap yet. New spots get a quick review before going live.</div>'+
+        '<div class="pinform-group"><label>FIRST PHOTO *</label><div class="upload-box" id="upload-zone"><svg class="ic" style="width:24px;height:24px;color:var(--faint);margin:0 auto 6px" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg><div style="font-size:12px;font-weight:500" id="upload-txt">Tap to select local file</div></div><input type="file" id="form-file" accept="image/*" style="display:none"></div>'+
+        '<div class="pinform-group"><label>SPOT NAME *</label><input type="text" id="form-nm" placeholder="e.g., Angel Crest Bench" autocomplete="off"></div>'+
+        '<div class="pinform-group"><label>LOCATION * — type an address or place</label><input type="text" id="form-loc" placeholder="e.g., 835 N Spring St, Los Angeles" autocomplete="off"><div id="form-loc-results" class="loc-results"></div></div>'+
+        '<div id="form-map-wrap" style="display:none;margin-bottom:14px"></div>'+
+        '<div class="pinform-group"><label>VIBE TAGS * — pick from the library</label><div id="form-tags-selected" class="ftag-sel"></div><input type="text" id="form-tagq" placeholder="search tags (e.g. cinematic, bus stop)…" autocomplete="off"><div id="form-tag-results"></div></div>'+
+        '<div class="pinform-group"><label>SHORT DESCRIPTION *</label><input type="text" id="form-desc" placeholder="e.g., best at sunset, quiet on weekdays" autocomplete="off"></div>'+
+        '<div class="pinform-group"><label>LINK IG / TIKTOK POST (OPTIONAL)</label><input type="text" id="form-ig" placeholder="https://instagram.com/p/..." autocomplete="off"></div>'+
+        '<label style="display:block;font-family:var(--mono);font-size:10px;font-weight:700;color:var(--soft);margin-bottom:5px">PIN PREVIEW</label><div id="form-preview"></div>'+
+        '<div style="margin-top:16px"><button class="act primary" data-act="submit-newspot">Submit new spot</button></div>'+
+      '</div>';
+  }
+
+  function renderLogLocResults(err){
+    var el=document.getElementById('form-loc-results'); if(!el)return;
+    if(logLocBusy){el.innerHTML='<div class="loc-note">Searching OpenStreetMap…</div>';return;}
+    if(err){el.innerHTML='<div class="loc-note">Search failed — check your connection.</div>';return;}
+    if(!logLocQuery.trim()||!logLocResults.length){el.innerHTML='';return;}
+    var h=''; for(var i=0;i<logLocResults.length;i++)h+='<button class="loc-item" data-act="loglocpick" data-i="'+i+'">'+logLocResults[i].display+'</button>'; el.innerHTML=h;
+  }
+  function onLogLocInput(val){
+    logLocQuery=val;
+    if(logLocDebounce)clearTimeout(logLocDebounce);
+    if(!val.trim()){logLocResults=[];logLocBusy=false;renderLogLocResults();return;}
+    logLocBusy=true; renderLogLocResults();
+    logLocDebounce=setTimeout(function(){Geo.geocode(val.trim()).then(function(res){logLocResults=res;logLocBusy=false;renderLogLocResults();}).catch(function(){logLocResults=[];logLocBusy=false;renderLogLocResults(true);});},350);
+  }
+  function showLogMap(){
+    var wrap=document.getElementById('form-map-wrap'); if(!wrap||!logPlace)return;
+    wrap.style.display='block';
+    wrap.innerHTML='<label style="display:block;font-family:var(--mono);font-size:10px;font-weight:700;color:var(--soft);margin-bottom:5px">CONFIRM ON MAP — drag the pin to fine-tune</label><div id="form-map" style="height:180px;border-radius:12px;overflow:hidden;border:1px solid var(--line2)"></div><div id="form-coordline" style="font-family:var(--mono);font-size:10px;color:var(--faint);margin-top:6px"></div>';
+    if(logMap){try{logMap.remove();}catch(e){}}
+    logMap=L.map('form-map',{zoomControl:true,attributionControl:false}).setView([logPlace.lat,logPlace.lng],15);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{maxZoom:19,subdomains:'abcd'}).addTo(logMap);
+    logMarker=L.marker([logPlace.lat,logPlace.lng],{icon:pinIcon(),draggable:true}).addTo(logMap);
+    logMarker.on('dragend',function(){var ll=logMarker.getLatLng();logPlace.lat=ll.lat;logPlace.lng=ll.lng;updateCoordLine();refreshNewSpotPreview();});
+    setTimeout(function(){logMap.invalidateSize();updateCoordLine();},60);
+  }
+  function updateCoordLine(){var el=document.getElementById('form-coordline');if(el&&logPlace)el.textContent='Pin at '+logPlace.lat.toFixed(5)+', '+logPlace.lng.toFixed(5);}
+  function refreshNewSpotPreview(){
+    var el=document.getElementById('form-preview'); if(!el)return;
+    var nmEl=document.getElementById('form-nm'), nm=nmEl?nmEl.value.trim():'';
+    var img=mockUploadedImgUrl?'<div class="thumb" style="background:var(--line)"><img src="'+mockUploadedImgUrl+'"></div>':'<div class="thumb" style="background:var(--line);display:flex;align-items:center;justify-content:center"><svg class="ic" style="width:18px;height:18px;color:var(--faint)" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/></svg></div>';
+    var loc=logPlace?(logPlace.display||logPlace.label):'<span style="color:var(--faint)">location not set</span>';
+    el.innerHTML='<div class="rowcard">'+img+'<div style="flex:1;min-width:0"><div class="nm">'+(nm||'<span style="color:var(--faint)">Spot name</span>')+'</div><div class="hd" style="white-space:normal;line-height:1.4">'+loc+'</div>'+(logPlace?'<div class="vb">'+logPlace.lat.toFixed(5)+', '+logPlace.lng.toFixed(5)+'</div>':'')+'</div></div>'+(logTags.length?'<div class="tags" style="padding:8px 0 0">'+logTags.map(function(tg){return '<span class="tag">'+tg+'</span>';}).join('')+'</div>':'');
+  }
+
+  // ---------- library-only tag picker (used in create/edit spot) ----------
+  function renderFormTagsSelected(){
+    var el=document.getElementById('form-tags-selected'); if(!el)return;
+    var h=''; for(var i=0;i<logTags.length;i++)h+='<button class="ftag-chip" data-act="formtagremove" data-t="'+logTags[i].replace(/"/g,'&quot;')+'">'+logTags[i]+'<span class="x">×</span></button>'; el.innerHTML=h;
+  }
+  function renderFormTagResults(){
+    var el=document.getElementById('form-tag-results'); if(!el)return;
+    var q=(logTagQuery||'').toLowerCase().trim();
+    if(!q){el.innerHTML='';return;}
+    var out=[];
+    for(var i=0;i<TAGLIB.length;i++){var grp=TAGLIB[i];for(var j=0;j<grp.tags.length;j++){var tg=grp.tags[j];if(tg.toLowerCase().indexOf(q)>=0&&logTags.indexOf(tg)<0)out.push({t:tg,c:grp.cat});}}
+    out.sort(function(a,b){return a.t.toLowerCase().indexOf(q)-b.t.toLowerCase().indexOf(q);});
+    out=out.slice(0,10);
+    if(!out.length){el.innerHTML='<div class="loc-results"><div class="loc-note" style="padding:10px 12px;border:1px solid var(--line);border-radius:10px">No library tag matches \u201c'+logTagQuery+'\u201d — tags are curated, not free-text.</div></div>';return;}
+    var h='<div class="loc-results">';
+    for(var k=0;k<out.length;k++)h+='<button class="loc-item" data-act="formtagadd" data-t="'+out[k].t.replace(/"/g,'&quot;')+'" style="display:flex;justify-content:space-between;align-items:center"><span>'+out[k].t+'</span><span style="font-family:var(--mono);font-size:9px;color:var(--faint);letter-spacing:.04em">'+out[k].c.toUpperCase()+'</span></button>';
+    el.innerHTML=h+'</div>';
+  }
+  function onFormTagInput(val){ logTagQuery=val; renderFormTagResults(); }
+
+  // ---------- save a pic to a board ----------
+  function boardPickerHTML(){
+    var it=boardPickItem; if(!it)return '';
+    var h='<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px"><div class="curate-title" style="margin:0">Save to board</div><button data-act="boardpickclose" style="background:none;border:1px solid var(--line2);border-radius:50%;width:28px;height:28px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--ink)"><svg class="ic" style="width:14px;height:14px" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>';
+    h+='<div style="font-family:var(--mono);font-size:10px;color:var(--faint);margin-bottom:10px">Saves this spot to your board — the pic you picked becomes its cover.</div>';
+    for(var i=0;i<BOARDS.length;i++){var bd=BOARDS[i],inb=boardHasItem(bd,it.sid);
+      h+='<div class="brow" data-act="boardtoggle" data-b="'+bd.id+'"><div class="bcover">';
+      for(var k=0;k<4;k++){h+='<div>'+(bd.items[k]?'<img src="'+itemImg(bd.items[k])+'">':'')+'</div>';}
+      h+='</div><div style="flex:1;min-width:0"><div class="bn">'+bd.name+'</div><div class="bc">'+bd.items.length+' spots</div></div><div class="chk'+(inb?' on':'')+'">'+(inb?'<svg class="ic" viewBox="0 0 24 24"><path d="M5 12l5 5 9-9"/></svg>':'')+'</div></div>';
+    }
+    h+='<button class="act" data-act="boardnew" style="margin-top:14px"><svg class="ic" style="width:16px;height:16px" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New board</button>';
+    return h;
+  }
+  function renderBoardPicker(){document.getElementById('boardPicker').innerHTML=boardPickerHTML();}
+
+  // ---------- pick your top spots ----------
+  function topSpotsHTML(){
+    var h='<div class="topspots">';
+    for(var i=0;i<3;i++){
+      if(topSpots[i]){var s=byId(topSpots[i]); h+='<div class="topslot filled" data-act="topremove" data-i="'+i+'"><img src="'+(s?s.img:'')+'"><div class="tslabel">'+(s?s.nm:'')+'</div><div class="tsx">×</div></div>';}
+      else h+='<div class="topslot empty" data-act="topadd"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><div class="tsadd">Add</div></div>';
+    }
+    return h+'</div>';
+  }
+  function topPickerHTML(){
+    var h='<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px"><div class="curate-title" style="margin:0">Feature a top spot</div><button data-act="toppickclose" style="background:none;border:1px solid var(--line2);border-radius:50%;width:28px;height:28px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--ink)"><svg class="ic" style="width:14px;height:14px" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>';
+    var any=false;
+    for(var i=0;i<mineIds.length;i++){if(topSpots.indexOf(mineIds[i])>=0)continue; var s=byId(mineIds[i]); if(!s)continue; any=true;
+      h+='<div class="trow" data-act="toppick" data-id="'+s.id+'"><img src="'+s.img+'"><div style="flex:1;min-width:0"><div class="tn">'+s.nm+'</div><div class="tc">'+s.hd+(s.city?' · '+s.city:'')+'</div></div></div>';
+    }
+    if(!any)h+='<div class="scopenote" style="padding:6px 2px">Log more spots to feature them here.</div>';
+    return h;
+  }
+  function renderTopPicker(){document.getElementById('topPicker').innerHTML=topPickerHTML();}
+
+  // ---------- edit your own spot ----------
+  function editSpotView(id){
+    var s=byId(id), fp=s.posts[0]||{};
+    mockUploadedImgUrl=s.img; logPlace={lat:s.lat,lng:s.lng,display:(s.hd+(s.city?', '+s.city:'')),label:s.nm,city:s.city,country:s.country};
+    logTags=s.vibe.slice(); logTagQuery=''; logLocQuery=''; logLocResults=[];
+    return '<button class="back" data-act="back"><svg class="ic" style="width:14px;height:14px" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg>Cancel</button>'+
+      '<div style="padding:10px 18px 28px">'+
+        '<div class="dtitle" style="padding:0 0 14px 0"><div class="nm">Edit spot</div></div>'+
+        '<div class="pinform-group"><label>PHOTO</label><div class="upload-box has-file" id="upload-zone"><svg class="ic" style="width:24px;height:24px;color:var(--accent);margin:0 auto 6px" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg><div style="font-size:12px;font-weight:500" id="upload-txt">\u2713 current photo — tap to replace</div></div><input type="file" id="form-file" accept="image/*" style="display:none"></div>'+
+        '<div class="pinform-group"><label>SPOT NAME *</label><input type="text" id="form-nm" value="'+s.nm.replace(/"/g,'&quot;')+'" autocomplete="off"></div>'+
+        '<div class="pinform-group"><label>LOCATION * — type to change</label><input type="text" id="form-loc" value="'+(s.hd+(s.city?', '+s.city:'')).replace(/"/g,'&quot;')+'" autocomplete="off"><div id="form-loc-results" class="loc-results"></div></div>'+
+        '<div id="form-map-wrap" style="display:none;margin-bottom:14px"></div>'+
+        '<div class="pinform-group"><label>VIBE TAGS * — pick from the library</label><div id="form-tags-selected" class="ftag-sel"></div><input type="text" id="form-tagq" placeholder="search tags (e.g. cinematic, bus stop)…" autocomplete="off"><div id="form-tag-results"></div></div>'+
+        '<div class="pinform-group"><label>SHORT DESCRIPTION *</label><input type="text" id="form-desc" value="'+(fp.cap||'').replace(/"/g,'&quot;')+'" autocomplete="off"></div>'+
+        '<div class="pinform-group"><label>LINK IG / TIKTOK POST (OPTIONAL)</label><input type="text" id="form-ig" placeholder="https://instagram.com/p/..." autocomplete="off"></div>'+
+        '<label style="display:block;font-family:var(--mono);font-size:10px;font-weight:700;color:var(--soft);margin-bottom:5px">PIN PREVIEW</label><div id="form-preview"></div>'+
+        '<div style="margin-top:16px"><button class="act primary" data-act="submit-editspot" data-id="'+s.id+'">Save changes</button></div>'+
+      '</div>';
+  }
+  function bindSpotForm(){
+    var loc=document.getElementById('form-loc'); if(loc)loc.addEventListener('input',function(){onLogLocInput(loc.value);});
+    var nmI=document.getElementById('form-nm'); if(nmI)nmI.addEventListener('input',refreshNewSpotPreview);
+    var tq=document.getElementById('form-tagq'); if(tq)tq.addEventListener('input',function(){onFormTagInput(tq.value);});
+  }
+
+  function profile(){
+    var av=me.pic?'<img src="'+me.pic+'">':me.name.trim().charAt(0).toUpperCase();
+    var h='<div class="phead"><div class="avatar">'+av+'</div>'+
+        '<div class="pinfo"><div class="nm">'+me.name+'</div><div class="hn">'+me.handle+'</div>'+(me.bio?'<div class="pbio">'+me.bio+'</div>':'')+'<span class="badge">FOUNDING CONTRIBUTOR</span></div>'+
+        '<div class="phead-actions">'+
+          '<button class="icon-circle" data-act="editprofile" title="Edit profile"><svg class="ic" viewBox="0 0 24 24"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3Z"/><path d="M13.5 6.5l3 3"/></svg></button>'+
+          '<button class="icon-circle" data-act="opensettings" title="Settings"><svg class="ic" viewBox="0 0 24 24"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="9" cy="7" r="2.4"/><circle cx="15" cy="17" r="2.4"/></svg></button>'+
+        '</div></div>'+
+      '<div class="pmaplabel">TOP SPOTS — your three to show off</div>'+
+      topSpotsHTML()+
+      '<div class="ptabs">'+
+        '<button class="ptab '+(profTab==='pins'?'on':'')+'" data-act="ptab" data-t="pins">Pins</button>'+
+        '<button class="ptab '+(profTab==='boards'?'on':'')+'" data-act="ptab" data-t="boards">Boards</button>'+
+        '<button class="ptab '+(profTab==='favorites'?'on':'')+'" data-act="ptab" data-t="favorites">Favorites</button>'+
+        '<button class="ptab '+(profTab==='map'?'on':'')+'" data-act="ptab" data-t="map">Map</button>'+
+      '</div>'+
+      '<div id="profile-tabcontent">'+profileTabContent()+'</div>';
+    return h+'<div class="endpad"></div>';
+  }
+  function editProfileHTML(){
+    var av=pfpTemp?'<img src="'+pfpTemp+'">':me.name.trim().charAt(0).toUpperCase();
+    return '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px"><div class="curate-title" style="margin:0">Edit profile</div><button data-act="editprofileclose" style="background:none;border:1px solid var(--line2);border-radius:50%;width:28px;height:28px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--ink)"><svg class="ic" style="width:14px;height:14px" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'+
+      '<div class="pfp-edit"><div class="pfp" id="pfp-zone" data-act="pfp-pick">'+av+'</div><div><button class="act" data-act="pfp-pick" style="padding:8px 14px">Change photo</button><input type="file" id="pfp-file" accept="image/*" style="display:none"></div></div>'+
+      '<div class="pf-field"><label>NAME</label><input id="pf-name" value="'+me.name.replace(/"/g,'&quot;')+'" autocomplete="off"></div>'+
+      '<div class="pf-field"><label>USERNAME</label><input id="pf-handle" value="'+me.handle.replace(/"/g,'&quot;')+'" autocomplete="off"></div>'+
+      '<div class="pf-field"><label>BIO</label><textarea id="pf-bio" maxlength="140" placeholder="A line about you and your spots…">'+me.bio.replace(/</g,'&lt;')+'</textarea></div>'+
+      '<button class="act primary" data-act="save-profile" style="margin-top:4px">Save profile</button>';
+  }
+  function settingsRow(k,t,d){return '<div class="setrow"><div class="sl"><div class="t">'+t+'</div><div class="d">'+d+'</div></div><div class="switch'+(settings[k]?' on':'')+'" data-act="toggleset" data-k="'+k+'"><div class="knob"></div></div></div>';}
+  function settingsTapRow(t){return '<div class="setrow tap" data-act="settingsinfo"><div class="sl"><div class="t">'+t+'</div></div><svg class="ic chev" style="width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.7" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></div>';}
+  function settingsHTML(){
+    return '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px"><div class="curate-title" style="margin:0">Settings</div><button data-act="settingsclose" style="background:none;border:1px solid var(--line2);border-radius:50%;width:28px;height:28px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--ink)"><svg class="ic" style="width:14px;height:14px" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'+
+      '<div class="setsec">APPEARANCE</div>'+settingsRow('dark','Dark mode','Switch the app to a dark theme')+
+      '<div class="setsec">PRIVACY</div>'+settingsRow('location','Location services','Let lookmap use your location')+settingsRow('privateAcct','Private account','Only approved followers see your logs')+
+      '<div class="setsec">NOTIFICATIONS</div>'+settingsRow('notifs','Push notifications','Saves, follows, and nearby spots')+
+      '<div class="setsec">ABOUT</div>'+settingsTapRow('Help & support')+settingsTapRow('Privacy policy')+settingsTapRow('Log out');
+  }
+  function profileTabContent(){
+    if(profTab==='map') return '<div class="pmaplabel" style="padding-top:10px">EVERYWHERE YOU\u2019VE LOGGED</div><div id="profile-map"></div>';
+    if(profTab==='boards'){
+      var h='<div class="boards">';
+      for(var b=0;b<BOARDS.length;b++){var bd=BOARDS[b];
+        h+='<div class="board"><div class="mosaic">';
+        for(var k=0;k<4;k++){h+='<div class="cell">'+(bd.items[k]?'<img src="'+itemImg(bd.items[k])+'">':'')+'</div>';}
+        h+='</div><div class="bf"><div class="bn">'+bd.name+'</div><div class="bc">'+bd.items.length+' spots</div></div></div>';
+      }
+      return h+'</div>';
+    }
+    if(profTab==='favorites'){
+      var favIds=S.filter(function(s){return favs[s.id];}).map(function(s){return s.id;});
+      if(!favIds.length)return '<div class="pempty">No favorites yet.<br>Tap the heart on any spot to save it here.</div>';
+      var hf='<div class="grid" style="padding-top:14px">';for(var i=0;i<favIds.length;i++){var sp=byId(favIds[i]);if(sp)hf+=pcard(sp);}return hf+'</div>';
+    }
+    if(!mineIds.length)return '<div class="pempty">No logs yet.<br>Hit Log to start your map journal.</div>';
+    var hp='<div class="grid" style="padding-top:14px">';for(var j=0;j<mineIds.length;j++){var s2=byId(mineIds[j]);if(s2)hp+=pcard(s2);}return hp+'</div>';
+  }
+  function initProfileMap(){
+    if(typeof L==='undefined')return;
+    var el=document.getElementById('profile-map'); if(!el)return;
+    if(window._pmap){try{window._pmap.remove();}catch(e){}}
+    var m=L.map('profile-map',{zoomControl:false,attributionControl:false,scrollWheelZoom:false}).setView([34.05,-118.24],10);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{maxZoom:19,subdomains:'abcd'}).addTo(m);
+    var pts=[];
+    for(var i=0;i<mineIds.length;i++){var s=byId(mineIds[i]); if(!s||s.lat==null)continue; (function(s){L.marker([s.lat,s.lng],{icon:pinIcon()}).addTo(m).on('click',function(){push({kind:'detail',id:s.id});});})(s); pts.push([s.lat,s.lng]);}
+    window._pmap=m;
+    setTimeout(function(){m.invalidateSize(); if(pts.length){try{m.fitBounds(pts,{padding:[30,30],maxZoom:13});}catch(e){}}},60);
+  }
+
+  function detail(id){
+    var s=byId(id);
+    var h='<button class="back" data-act="back"><svg class="ic" style="width:14px;height:14px" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg>Back</button>'+
+      '<div class="hero" data-act="photo" data-id="'+s.id+'" data-pid="'+s.posts[0].id+'"><img src="'+s.img+'"><span class="vbadge">'+s.vibe[0]+'</span><button class="herosave" data-act="savetoboard" data-id="'+s.id+'" data-pid="'+s.posts[0].id+'" title="Save to board"><svg class="ic" viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4-6 4Z"/></svg></button><div class="feat"><span class="fb">FEATURED LOOK</span><span class="by">'+s.posts[0].by+'</span></div></div>'+
+      '<div class="dtitle"><div class="dtrow"><div class="nm">'+s.nm+'</div>'+
+        '<button class="fav-inline'+(favs[s.id]?' on':'')+'" data-act="fav" data-id="'+s.id+'" title="Favorite this spot">'+heart()+'</button>'+
+        '<button class="edit-inline" data-act="share" data-id="'+s.id+'" title="Share spot"><svg class="ic" viewBox="0 0 24 24"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/><path d="M12 3v13M8 7l4-4 4 4"/></svg></button>'+
+        (myCreated.indexOf(s.id)>=0?'<button class="edit-inline" data-act="editspot" data-id="'+s.id+'" title="Edit spot"><svg class="ic" viewBox="0 0 24 24"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3Z"/><path d="M13.5 6.5l3 3"/></svg></button>':'')+
+        '</div><div class="hd">'+s.hd+(s.city?' · '+s.city:'')+'</div></div>';
+    if(s.ref) h+='<div class="creditcard"><div><div class="kk">'+KIND[s.ref.kind]+' SOURCE</div><div class="ww">'+s.ref.work+'</div></div></div>';
+    h+='<div class="tags">';for(var i=0;i<s.vibe.length;i++)h+='<span class="tag">'+s.vibe[i]+'</span>';h+='</div>'+
+      '<div class="sechead"><span class="t">Logs Archive</span></div><div class="photogrid">';
+    for(var k=0;k<s.posts.length;k++) h+='<div class="pthumb" data-act="photo" data-id="'+s.id+'" data-pid="'+s.posts[k].id+'"><img src="'+(s.posts[k].img||s.img)+'"></div>';
+    return h+'</div><div class="endpad"></div>';
+  }
+
+  function photo(id,pid){
+    var s=byId(id), p=null; for(var i=0;i<s.posts.length;i++)if(s.posts[i].id===pid)p=s.posts[i];
+    return '<button class="back" data-act="back"><svg class="ic" style="width:14px;height:14px" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg>Gallery</button>'+
+      '<div class="pv-img"><img src="'+(p.img||s.img)+'"></div>'+
+      '<div class="pv-by"><div class="av">'+p.av+'</div><div><div class="h">'+p.by+'</div><div class="t">posted '+ago(p.days)+'</div></div>'+
+      (p.link?'<span class="linkout"><svg class="ic" style="width:14px;height:14px" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17" cy="7" r="1" fill="currentColor" stroke="none"/></svg>Instagram</span>':'')+'</div>'+
+      '<div class="pv-actions"><button class="likebtn'+(p.liked?' liked':'')+'" data-act="like" data-id="'+s.id+'" data-pid="'+p.id+'">'+heart()+'<span>'+(p.liked?'Liked':'Like')+'</span></button>'+
+      '<button class="iconbtn" data-act="savetoboard" data-id="'+s.id+'" data-pid="'+p.id+'" title="Save to board"><svg class="ic" style="width:18px;height:18px" viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4-6 4Z"/></svg><span style="font-family:var(--mono);font-size:12px">Save</span></button>'+
+      '<button class="iconbtn" data-act="share" data-id="'+s.id+'" data-pid="'+p.id+'" title="Share"><svg class="ic" style="width:18px;height:18px" viewBox="0 0 24 24"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/><path d="M12 3v13M8 7l4-4 4 4"/></svg><span style="font-family:var(--mono);font-size:12px">Share</span></button>'+
+      '<button class="iconbtn" data-act="report" title="Report"><svg class="ic" style="width:18px;height:18px" viewBox="0 0 24 24"><path d="M5 21V4h13l-2 4 2 4H5"/></svg><span style="font-family:var(--mono);font-size:12px">Report</span></button></div>'+
+      '<div class="cap"><b>'+p.by+'</b> '+p.cap+'</div>'+
+      ((p.tags&&p.tags.length)?'<div class="tags" style="padding:8px 18px 2px">'+p.tags.map(function(tg){return '<span class="tag">'+tg+'</span>';}).join('')+'</div>':'');
+  }
+  function heart(){return '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.6-9.2-9C1.3 7.7 3 4.5 6.2 4.5c2 0 3.2 1.3 3.8 2.2.6-.9 1.8-2.2 3.8-2.2 3.2 0 4.9 3.2 3.4 6.5C19 15.4 12 20 12 20Z"/></svg>';}
+
+  function setNav(tab){var bs=document.getElementById('nav').children;for(var i=0;i<bs.length;i++)bs[i].className=(bs[i].getAttribute('data-tab')===tab)?'on':'';}
+
+  function renderTop(){
+    var v=stack[stack.length-1]; var html='';
+    var onScope=(v.kind==='tab'&&(v.tab==='feed'||v.tab==='map'));
+    document.getElementById('scopePill').style.display=onScope?'flex':'none';
+    if(v.kind==='tab') html=v.tab==='feed'?feed():v.tab==='map'?map():profile();
+    else if(v.kind==='search') html=search(v.st);
+    else if(v.kind==='detail') html=detail(v.id);
+    else if(v.kind==='photo') html=photo(v.id,v.pid);
+    else if(v.kind==='logpick') html=logPickView();
+    else if(v.kind==='addphoto') html=addPhotoView(v.id);
+    else if(v.kind==='newspot') html=newSpotView();
+    else if(v.kind==='editspot') html=editSpotView(v.id);
+    screen.innerHTML=html; screen.scrollTop=0;
+    setNav(v.kind==='tab'?v.tab:null);
+    if(v.kind==='tab'&&v.tab==='map'){
+      setTimeout(initMap,0);
+      var mq=document.getElementById('mapq'); if(mq){mq.addEventListener('input',function(){mapSearch=mq.value;refreshPins();});}
+    }
+    if(v.kind==='tab'&&v.tab==='profile'&&profTab==='map'){ setTimeout(initProfileMap,0); }
+    if(v.kind==='search'){var inp=document.getElementById('sq');if(inp){inp.focus();inp.addEventListener('input',function(){document.getElementById('results').innerHTML=searchResults(inp.value);});}}
+    if(v.kind==='logpick'){var lq=document.getElementById('logpick-q');if(lq)lq.addEventListener('input',function(){logPickQuery=lq.value;var eb=document.getElementById('logpick-eyebrow');if(eb)eb.textContent=logPickQuery.trim()?'MATCHES':'NEAR YOU';document.getElementById('logpick-results').innerHTML=logPickResults();});}
+    if(v.kind==='addphoto'){bindSpotForm();renderFormTagsSelected();renderFormTagResults();}
+    if(v.kind==='newspot'){bindSpotForm();renderFormTagsSelected();renderFormTagResults();refreshNewSpotPreview();}
+    if(v.kind==='editspot'){bindSpotForm();showLogMap();renderFormTagsSelected();renderFormTagResults();refreshNewSpotPreview();}
+  }
+
+  function closePanels(){document.getElementById('scopePanel').classList.remove('open');document.getElementById('tagPanel').classList.remove('open');document.getElementById('boardPicker').classList.remove('open');document.getElementById('topPicker').classList.remove('open');document.getElementById('editProfile').classList.remove('open');document.getElementById('settings').classList.remove('open');}
+  function go(tab){ closePanels(); stack=[{kind:'tab',tab:tab}]; renderTop(); }
+  function push(v){ closePanels(); stack.push(v); renderTop(); }
+  function back(){ if(stack.length>1)stack.pop(); renderTop(); }
+
+  document.querySelector('.phone').addEventListener('click',function(e){
+    var t=e.target.closest('[data-act]');if(!t)return;
+    var a=t.getAttribute('data-act');
+    if(a==='tab') go(t.getAttribute('data-tab'));
+    else if(a==='detail') push({kind:'detail',id:t.getAttribute('data-id')});
+    else if(a==='photo') push({kind:'photo',id:t.getAttribute('data-id'),pid:t.getAttribute('data-pid')});
+    else if(a==='back') back();
+    else if(a==='ptab'){ profTab=t.getAttribute('data-t'); var pc=document.getElementById('profile-tabcontent'); if(pc){pc.innerHTML=profileTabContent(); var tabs=document.querySelectorAll('.ptab'); for(var z=0;z<tabs.length;z++)tabs[z].className='ptab'+(tabs[z].getAttribute('data-t')===profTab?' on':''); if(profTab==='map')setTimeout(initProfileMap,0);} else renderTop(); }
+    else if(a==='like'){ var s=byId(t.getAttribute('data-id')),p=null; for(var i=0;i<s.posts.length;i++)if(s.posts[i].id===t.getAttribute('data-pid'))p=s.posts[i]; p.liked=!p.liked; renderTop(); }
+    // scope
+    else if(a==='scopetoggle'){ var sp=document.getElementById('scopePanel'); document.getElementById('tagPanel').classList.remove('open'); var willOpen=!sp.classList.contains('open'); if(willOpen)renderScope(); sp.classList.toggle('open'); if(willOpen){var si=document.getElementById('scopeSearchInput'); if(si)si.focus();} }
+    else if(a==='scopelvl'){ var l=t.getAttribute('data-l'); if(l==='global'){scopeGlobal=true;} else {scopeGlobal=false;scopeMode=l;} scopeQuery=''; scopeLastResults=[]; scopeErr=false; renderScope(); setScopePill(); renderTop(); }
+    else if(a==='scopepick'){ var sg=SCOPE_SUGGEST[parseInt(t.getAttribute('data-sg'),10)]; if(sg&&!scopeHas(sg.placeId))scopeSel.push(sg); renderScope(); setScopePill(); renderTop(); }
+    else if(a==='scopeadd'){ var pl=scopeLastResults[parseInt(t.getAttribute('data-i'),10)]; if(pl&&!scopeHas(pl.placeId))scopeSel.push(pl); renderScope(); setScopePill(); renderTop(); }
+    else if(a==='scoperemove'){ var ri=parseInt(t.getAttribute('data-i'),10); if(ri>=0)scopeSel.splice(ri,1); renderScope(); setScopePill(); renderTop(); }
+    // tag dashboard
+    else if(a==='tagedit'){ tagEdit=!tagEdit; renderTop(); }
+    else if(a==='tagtoggle'){ var tg=t.getAttribute('data-t'),k=activeTags.indexOf(tg); if(k>=0)activeTags.splice(k,1); else activeTags.push(tg); renderTop(); }
+    else if(a==='tagremove'){ var rt=t.getAttribute('data-t'); userTags=userTags.filter(function(x){return x!==rt;}); activeTags=activeTags.filter(function(x){return x!==rt;}); renderTop(); }
+    else if(a==='tagadd'){ var at=t.getAttribute('data-t'); if(userTags.indexOf(at)<0)userTags.push(at); renderTop(); }
+    else if(a==='collection'){ var col=t.getAttribute('data-tag'); if(userTags.indexOf(col)<0)userTags.push(col); activeTags=[col]; tagEdit=false; renderTop(); }
+    else if(a==='fav'){ var fid=t.getAttribute('data-id'); favs[fid]=!favs[fid]; t.classList.toggle('on'); var fsp=t.querySelector('span'); if(fsp)fsp.textContent=favs[fid]?'Favorited':'Favorite'; if(window._lmap&&mapFacet==='favorites')refreshPins(); var top=stack[stack.length-1]; if(top.kind==='tab'&&top.tab==='profile'&&profTab==='favorites'){var pc=document.getElementById('profile-tabcontent'); if(pc)pc.innerHTML=profileTabContent();} }
+    // tag search panel
+    else if(a==='tagsearchopen'){ var tp=document.getElementById('tagPanel'); document.getElementById('scopePanel').classList.remove('open'); if(!tp.classList.contains('open')){renderTagPanel('');} tp.classList.toggle('open'); var ts=document.getElementById('tagSearchInput'); if(ts&&tp.classList.contains('open')){ts.focus(); ts.addEventListener('input',function(){document.getElementById('tagSearchResults').innerHTML=tagResultsHTML(ts.value);});} }
+    else if(a==='tagsearchclose'){ document.getElementById('tagPanel').classList.remove('open'); }
+    else if(a==='tagfocussearch'){ var tsf=document.getElementById('tagSearchInput'); if(tsf)tsf.focus(); }
+    else if(a==='tagaddsearch'){ var nt=t.getAttribute('data-t'),ni=userTags.indexOf(nt); if(ni>=0){userTags.splice(ni,1);activeTags=activeTags.filter(function(x){return x!==nt;});} else {userTags.push(nt);} var inp2=document.getElementById('tagSearchInput'); document.getElementById('tagSearchResults').innerHTML=tagResultsHTML(inp2?inp2.value:''); if(stack[stack.length-1].kind==='tab'&&stack[stack.length-1].tab==='feed'){ /* keep panel open, refresh feed underneath */ var sc=screen.scrollTop; screen.innerHTML=feed(); screen.scrollTop=sc; } }
+    // map facets
+    else if(a==='mapfacet'){ mapFacet=t.getAttribute('data-f'); renderTop(); }
+    else if(a==='mapboard'){ selectedBoard=t.getAttribute('data-b'); renderTop(); }
+    // logging flow
+    else if(a==='addpin-form') push({kind:'logpick'});
+    else if(a==='addphoto') push({kind:'addphoto',id:t.getAttribute('data-id')});
+    else if(a==='newspot-form') push({kind:'newspot'});
+    else if(a==='loglocpick'){ var lp=logLocResults[parseInt(t.getAttribute('data-i'),10)]; if(lp){logPlace={lat:lp.lat,lng:lp.lng,display:lp.display,label:lp.label,city:lp.city,state:lp.state,country:lp.country}; var li=document.getElementById('form-loc'); if(li)li.value=lp.display; logLocResults=[]; renderLogLocResults(); showLogMap(); refreshNewSpotPreview();} }
+    else if(a==='submit-photo'){
+      var sp2=byId(t.getAttribute('data-id'));
+      if(!mockUploadedImgUrl){ alert('Add a photo first.'); return; }
+      var capV=(document.getElementById('ap-cap')||{}).value||'', igV=(document.getElementById('ap-ig')||{}).value||'';
+      var pid='u'+Date.now();
+      sp2.posts.unshift({id:sp2.id+'-'+pid,by:'@creative.scout',av:'CS',likes:0,liked:false,days:0,cap:(capV.trim()||'logged a visit'),link:igV.trim()?'instagram':null,img:mockUploadedImgUrl,tags:logTags.slice()});
+      if(mineIds.indexOf(sp2.id)<0)mineIds.unshift(sp2.id);
+      alert('Added to '+sp2.nm+' and your map journal.');
+      stack.pop(); if(stack.length&&stack[stack.length-1].kind==='logpick')stack.pop();
+      push({kind:'detail',id:sp2.id});
+    }
+    else if(a==='submit-newspot'){
+      var nameVal=(document.getElementById('form-nm').value||'').trim(), descVal=(document.getElementById('form-desc').value||'').trim(), igVal=(document.getElementById('form-ig').value||'').trim();
+      if(!mockUploadedImgUrl||!nameVal||!logPlace||!logTags.length||!descVal){ alert('Add a photo, a name, a confirmed location, at least one library tag, and a short description.'); return; }
+      var newId='c_'+Date.now();
+      var nSpot={id:newId,nm:nameVal,hd:(logPlace.city||logPlace.label||'New spot'),city:logPlace.city||'',country:logPlace.country||'',img:mockUploadedImgUrl,r:420,lat:logPlace.lat,lng:logPlace.lng,vibe:logTags.slice(),ref:null};
+      nSpot.posts=[{id:newId+'-0',by:'@creative.scout',av:'CS',likes:0,liked:false,days:0,cap:descVal,link:igVal?'instagram':null,img:mockUploadedImgUrl}];
+      S.unshift(nSpot); mineIds.unshift(newId); myCreated.unshift(newId);
+      alert('Submitted for review — new spots go live once a quick check clears. It\u2019s already in your map journal.');
+      stack.pop(); if(stack.length&&stack[stack.length-1].kind==='logpick')stack.pop();
+      renderTop();
+    }
+    else if(a==='submit-editspot'){
+      var es=byId(t.getAttribute('data-id')); if(!es)return;
+      var enm=(document.getElementById('form-nm').value||'').trim(), edesc=(document.getElementById('form-desc').value||'').trim(), eig=(document.getElementById('form-ig').value||'').trim();
+      if(!enm||!logPlace||!logTags.length||!edesc){ alert('Need a name, a location, at least one tag, and a description.'); return; }
+      es.nm=enm; es.vibe=logTags.slice(); es.lat=logPlace.lat; es.lng=logPlace.lng; if(logPlace.city)es.city=logPlace.city; if(logPlace.country)es.country=logPlace.country; es.hd=logPlace.city||logPlace.label||es.hd; if(mockUploadedImgUrl)es.img=mockUploadedImgUrl;
+      if(es.posts[0]){es.posts[0].cap=edesc; if(eig)es.posts[0].link='instagram'; if(mockUploadedImgUrl)es.posts[0].img=mockUploadedImgUrl;}
+      alert('Changes saved.');
+      stack.pop(); renderTop();
+    }
+    else if(a==='editspot') push({kind:'editspot',id:t.getAttribute('data-id')});
+    else if(a==='formtagadd'){ var fta=t.getAttribute('data-t'); if(logTags.indexOf(fta)<0)logTags.push(fta); logTagQuery=''; var tqi=document.getElementById('form-tagq'); if(tqi)tqi.value=''; renderFormTagsSelected(); renderFormTagResults(); refreshNewSpotPreview(); }
+    else if(a==='formtagremove'){ var ftr=t.getAttribute('data-t'); logTags=logTags.filter(function(x){return x!==ftr;}); renderFormTagsSelected(); renderFormTagResults(); refreshNewSpotPreview(); }
+    else if(a==='savetoboard'){ boardPickItem={sid:t.getAttribute('data-id'),pid:t.getAttribute('data-pid')}; closePanels(); renderBoardPicker(); document.getElementById('boardPicker').classList.add('open'); }
+    else if(a==='boardpickclose'){ document.getElementById('boardPicker').classList.remove('open'); var tp2=stack[stack.length-1]; if(tp2.kind==='tab'&&tp2.tab==='profile'){var pc2=document.getElementById('profile-tabcontent'); if(pc2)pc2.innerHTML=profileTabContent();} }
+    else if(a==='boardtoggle'){ var bd2=boardById(t.getAttribute('data-b')); if(bd2&&boardPickItem){ if(boardHasItem(bd2,boardPickItem.sid)){bd2.items=bd2.items.filter(function(x){return x.sid!==boardPickItem.sid;});} else {bd2.items.unshift({sid:boardPickItem.sid,pid:boardPickItem.pid});} } renderBoardPicker(); }
+    else if(a==='boardnew'){ var bn=prompt('Name your board'); if(bn&&bn.trim()&&boardPickItem){ BOARDS.push({id:'b_'+Date.now(),name:bn.trim(),items:[{sid:boardPickItem.sid,pid:boardPickItem.pid}]}); renderBoardPicker(); } }
+    else if(a==='topadd'){ if(topSpots.length>=3){ alert('Three is the max — remove one to swap.'); return; } closePanels(); renderTopPicker(); document.getElementById('topPicker').classList.add('open'); }
+    else if(a==='toppick'){ var tid=t.getAttribute('data-id'); if(topSpots.indexOf(tid)<0&&topSpots.length<3)topSpots.push(tid); document.getElementById('topPicker').classList.remove('open'); renderTop(); }
+    else if(a==='topremove'){ var tri=parseInt(t.getAttribute('data-i'),10); if(tri>=0)topSpots.splice(tri,1); renderTop(); }
+    else if(a==='toppickclose'){ document.getElementById('topPicker').classList.remove('open'); }
+    else if(a==='share'){ var ssid=t.getAttribute('data-id'), spid=t.getAttribute('data-pid'); var url='https://lookmap.app/s/'+ssid+(spid?'?p='+spid:''); if(navigator.share){navigator.share({title:'lookmap',url:url}).catch(function(){});} else if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(url).then(function(){alert('Link copied:\n'+url);},function(){window.prompt('Copy this link',url);});} else {window.prompt('Copy this link',url);} }
+    else if(a==='editprofile'){ pfpTemp=me.pic; closePanels(); document.getElementById('editProfile').innerHTML=editProfileHTML(); document.getElementById('editProfile').classList.add('open'); }
+    else if(a==='editprofileclose'){ document.getElementById('editProfile').classList.remove('open'); }
+    else if(a==='pfp-pick'){ var pf=document.getElementById('pfp-file'); if(pf)pf.click(); }
+    else if(a==='save-profile'){ var nv=(document.getElementById('pf-name').value||'').trim(), hv=(document.getElementById('pf-handle').value||'').trim(), bv=(document.getElementById('pf-bio').value||'').trim(); me.name=nv||'You'; me.handle=hv?(hv.charAt(0)==='@'?hv:'@'+hv):'@you'; me.bio=bv; me.pic=pfpTemp; document.getElementById('editProfile').classList.remove('open'); renderTop(); }
+    else if(a==='opensettings'){ closePanels(); document.getElementById('settings').innerHTML=settingsHTML(); document.getElementById('settings').classList.add('open'); }
+    else if(a==='settingsclose'){ document.getElementById('settings').classList.remove('open'); }
+    else if(a==='toggleset'){ var sk=t.getAttribute('data-k'); settings[sk]=!settings[sk]; if(sk==='dark')applyTheme(); document.getElementById('settings').innerHTML=settingsHTML(); }
+    else if(a==='settingsinfo'){ alert('This is a placeholder in the prototype.'); }
+    else if(a==='sortmode'){ sortMode=t.getAttribute('data-m'); renderTop(); }
+    else if(a==='opensearch') push({kind:'search',st:{q:''}});
+    else if(a==='report'){ alert('Reported. lookmap reviews flagged content fast — thanks for keeping the map clean.'); }
+  });
+
+  document.querySelector('.phone').addEventListener('change', function(e){
+    if(e.target && e.target.id==='form-file'){
+      var file=e.target.files[0];
+      if(file){var reader=new FileReader();reader.onload=function(evt){mockUploadedImgUrl=evt.target.result;var zone=document.getElementById('upload-zone');if(zone){zone.className="upload-box has-file";document.getElementById('upload-txt').innerText="✓ "+file.name;}if(typeof refreshNewSpotPreview==='function')refreshNewSpotPreview();};reader.readAsDataURL(file);}
+    } else if(e.target && e.target.id==='pfp-file'){
+      var pfile=e.target.files[0];
+      if(pfile){var r2=new FileReader();r2.onload=function(evt){pfpTemp=evt.target.result;var z=document.getElementById('pfp-zone');if(z)z.innerHTML='<img src="'+pfpTemp+'">';};r2.readAsDataURL(pfile);}
+    }
+  });
+  document.querySelector('.phone').addEventListener('click', function(e){
+    var zone=e.target.closest('#upload-zone'); if(zone) document.getElementById('form-file').click();
+  });
+
+  renderScope(); setScopePill();
+  go('feed');
+})();
+</script>
+</body>
+</html>
